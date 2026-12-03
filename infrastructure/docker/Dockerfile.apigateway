@@ -1,0 +1,17 @@
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+WORKDIR /app
+EXPOSE 8080
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY src/PharmaStock.Shared/PharmaStock.Shared.csproj src/PharmaStock.Shared/
+COPY src/PharmaStock.ApiGateway/PharmaStock.ApiGateway.csproj src/PharmaStock.ApiGateway/
+RUN dotnet restore src/PharmaStock.ApiGateway/PharmaStock.ApiGateway.csproj
+COPY src/PharmaStock.Shared/ src/PharmaStock.Shared/
+COPY src/PharmaStock.ApiGateway/ src/PharmaStock.ApiGateway/
+RUN dotnet publish src/PharmaStock.ApiGateway/PharmaStock.ApiGateway.csproj -c Release -o /app/publish --no-restore
+
+FROM base AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENTRYPOINT ["dotnet", "PharmaStock.ApiGateway.dll"]

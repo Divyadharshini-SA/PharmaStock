@@ -1,0 +1,20 @@
+<div id="toastContainer" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 2100;"></div>
+
+@if (TempData["ToastSuccess"] is string successMsg)
+{
+    <script>
+        document.addEventListener('DOMContentLoaded', () => PharmaStock.showToast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(successMsg)), 'success'));
+    </script>
+}
+@if (TempData["ToastError"] is string errorMsg)
+{
+    <script>
+        document.addEventListener('DOMContentLoaded', () => PharmaStock.showToast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(errorMsg)), 'error'));
+    </script>
+}
+@if (TempData["ToastInfo"] is string infoMsg)
+{
+    <script>
+        document.addEventListener('DOMContentLoaded', () => PharmaStock.showToast(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(infoMsg)), 'info'));
+    </script>
+}

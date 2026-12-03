@@ -1,0 +1,33 @@
+@model IEnumerable<ApplicationUser>
+@{
+    ViewData["Title"] = "User Management";
+    var roleMap = ViewBag.UserRoles as Dictionary<string, IList<string>> ?? new();
+}
+
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white fw-semibold">Registered Users &amp; Roles</div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Full Name</th>
+                    <th>Email</th>
+                    <th>Roles</th>
+                    <th>Created</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model)
+                {
+                    var roles = roleMap.TryGetValue(u.Id, out var r) ? string.Join(", ", r) : "-";
+                    <tr>
+                        <td class="fw-semibold">@u.FullName</td>
+                        <td>@u.Email</td>
+                        <td><span class="badge bg-primary">@roles</span></td>
+                        <td>@u.CreatedAtUtc.ToString("yyyy-MM-dd")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

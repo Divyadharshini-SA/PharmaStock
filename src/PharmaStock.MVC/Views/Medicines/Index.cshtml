@@ -1,0 +1,140 @@
+@model IReadOnlyList<MedicineDto>
+@{
+    ViewData["Title"] = "Medicines";
+    var categories = ViewBag.Categories as IEnumerable<SelectListItem> ?? [];
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex gap-2 flex-grow-1" style="max-width: 620px;">
+        <input id="medSearchInput" type="search" class="form-control" value="@ViewBag.Query"
+               placeholder="Search by name, generic name, or SKU (live AJAX)..." />
+        <select id="medCategorySelect" class="form-select" style="max-width: 210px;">
+            <option value="">All Categories</option>
+            @foreach (var c in categories)
+            {
+                <option value="@c.Value" selected="@(ViewBag.CategoryId?.ToString() == c.Value)">@c.Text</option>
+            }
+        </select>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="ExportCsv" class="btn btn-outline-secondary">
+            <i class="bi bi-download"></i> Export CSV
+        </a>
+        @if (User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Pharmacist))
+        {
+            <button type="button" class="btn btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#csvImportBox">
+                <i class="bi bi-upload"></i> Import CSV
+            </button>
+            <a asp-action="Create" class="btn btn-primary">
+                <i class="bi bi-plus-lg"></i> Add Medicine
+            </a>
+        }
+    </div>
+</div>
+
+<div class="collapse mb-3" id="csvImportBox">
+    <div class="card card-body border-0 shadow-sm">
+        <form asp-action="ImportCsv" method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small">CSV File (Headers: Name, GenericName, Sku, ReorderLevel, TargetStockLevel, UnitPrice)</label>
+                <input type="file" name="csvFile" accept=".csv" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small">Default Category</label>
+                <select name="defaultCategoryId" class="form-select form-select-sm" asp-items="categories"></select>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-sm btn-success w-100">Upload &amp; Import</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="medicinesTable" data-paginate="true" data-page-size="15">
+                <thead class="table-light">
+                    <tr>
+                        <th>SKU</th>
+                        <th>Medicine</th>
+                        <th>Generic Name</th>
+                        <th>Category</th>
+                        <th>Unit Price</th>
+                        <th>Stock Status</th>
+                        <th>Reorder Level</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="medicinesTbody">
+                    @foreach (var m in Model)
+                    {
+                        <tr>
+                            <td><code>@m.Sku</code></td>
+                            <td class="fw-semibold">@m.Name</td>
+                            <td>@m.GenericName</td>
+                            <td>@m.CategoryName</td>
+                            <td>@m.UnitPrice.ToString("C")</td>
+                            <td><stock-badge available="@m.TotalAvailableStock" reorder="@m.ReorderLevel"></stock-badge></td>
+                            <td>@m.ReorderLevel</td>
+                            <td class="text-end">
+                                <a asp-action="Details" asp-route-id="@m.Id" class="btn btn-sm btn-outline-secondary">Details</a>
+                                @if (User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Pharmacist))
+                                {
+                                    <a asp-action="Edit" asp-route-id="@m.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            let timer;
+            function runSearch() {
+                const q = $('#medSearchInput').val();
+                const categoryId = $('#medCategorySelect').val();
+                $.getJSON('/medicines/search-ajax', { q: q, categoryId: categoryId }, function (res) {
+                    if (!res.success) return;
+                    const $tbody = $('#medicinesTbody').empty();
+                    if (res.items.length === 0) {
+                        $tbody.append('<tr><td colspan="8" class="text-center text-muted py-3">No matching medicines found.</td></tr>');
+                        return;
+                    }
+                    res.items.forEach(function (m) {
+                        const badge = m.totalAvailableStock <= 0
+                            ? '<span class="badge bg-danger">Out of Stock (0)</span>'
+                            : (m.totalAvailableStock <= m.reorderLevel
+                                ? `<span class="badge bg-warning text-dark">Low Stock (${m.totalAvailableStock})</span>`
+                                : `<span class="badge bg-success">In Stock (${m.totalAvailableStock})</span>`);
+                        $tbody.append(`
+                            <tr>
+                                <td><code>${$('<div>').text(m.sku).html()}</code></td>
+                                <td class="fw-semibold">${$('<div>').text(m.name).html()}</td>
+                                <td>${$('<div>').text(m.genericName).html()}</td>
+                                <td>${$('<div>').text(m.categoryName).html()}</td>
+                                <td>$${Number(m.unitPrice).toFixed(2)}</td>
+                                <td>${badge}</td>
+                                <td>${m.reorderLevel}</td>
+                                <td class="text-end">
+                                    <a href="/medicines/details/${m.id}" class="btn btn-sm btn-outline-secondary">Details</a>
+                                    <a href="/medicines/edit/${m.id}" class="btn btn-sm btn-outline-primary">Edit</a>
+                                </td>
+                            </tr>`);
+                    });
+                });
+            }
+
+            $('#medSearchInput').on('input', function () {
+                clearTimeout(timer);
+                timer = setTimeout(runSearch, 250);
+            });
+            $('#medCategorySelect').on('change', runSearch);
+        });
+    </script>
+}

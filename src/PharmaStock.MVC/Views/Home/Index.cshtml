@@ -1,0 +1,95 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "Pharmacy Dashboard";
+}
+
+@if (!Model.DatabaseConnected)
+{
+    <div class="alert alert-warning border-warning shadow-sm">
+        <h5 class="alert-heading"><i class="bi bi-database-exclamation me-2"></i>MySQL Database Not Connected</h5>
+        <p class="mb-2">@Model.DatabaseStatusMessage</p>
+        <hr />
+        <p class="mb-0 small">
+            <strong>Next steps:</strong> Configure your MySQL credentials in User Secrets:
+            <code>dotnet user-secrets --project src/PharmaStock.MVC set "MySql:User" "root"</code> &amp;
+            <code>dotnet user-secrets --project src/PharmaStock.MVC set "MySql:Password" "&lt;your-password&gt;"</code>,
+            then run <code>dotnet dotnet-ef database update --project src/PharmaStock.MVC</code>.
+        </p>
+    </div>
+}
+else
+{
+    <partial name="_SummaryCards" model="Model.Summary" />
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-semibold"><i class="bi bi-hourglass-split text-warning me-2"></i>Near-Expiry &amp; Expired Batches (30d)</h6>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Reports" asp-action="Expiry">Full Report</a>
+                </div>
+                <div class="card-body p-0">
+                    <partial name="_NearExpiryTable" model="Model.NearExpiryItems" />
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-semibold"><i class="bi bi-cart-plus text-danger me-2"></i>Low-Stock Reorder Queue</h6>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="PurchaseOrders" asp-action="Index">Purchase Orders</a>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Medicine</th>
+                                    <th>Avail / Reorder</th>
+                                    <th>Suggest</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.ReorderSuggestions.Count == 0)
+                                {
+                                    <tr><td colspan="4" class="text-center text-muted py-3">All medicines are above reorder level.</td></tr>
+                                }
+                                else
+                                {
+                                    foreach (var item in Model.ReorderSuggestions)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold">@item.MedicineName</div>
+                                                <small class="text-muted">@item.Sku</small>
+                                            </td>
+                                            <td><span class="badge bg-warning text-dark">@item.AvailableStock / @item.ReorderLevel</span></td>
+                                            <td class="fw-bold">@item.SuggestedQuantity</td>
+                                            <td>
+                                                @if (item.HasActivePurchaseOrder)
+                                                {
+                                                    <span class="badge bg-info text-dark">PO Active</span>
+                                                }
+                                                else
+                                                {
+                                                    <a class="btn btn-sm btn-outline-success"
+                                                       asp-controller="PurchaseOrders"
+                                                       asp-action="Create"
+                                                       asp-route-medicineId="@item.MedicineId"
+                                                       asp-route-supplierId="@item.PreferredSupplierId"
+                                                       asp-route-quantity="@item.SuggestedQuantity">Order</a>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}

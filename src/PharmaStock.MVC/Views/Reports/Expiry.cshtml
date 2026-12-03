@@ -1,0 +1,29 @@
+@model IReadOnlyList<NearExpiryReportItemDto>
+@{
+    ViewData["Title"] = "Expiry Reports";
+    int window = ViewBag.DaysWindow ?? 60;
+    string heading = window == 0
+        ? "Already Expired Batches"
+        : $"Batches Expiring Within {window} Days or Already Expired";
+}
+
+<div class="btn-group mb-3" role="group">
+    <a asp-controller="Reports" asp-action="Expiry" asp-route-days="0"
+       class="btn @(window == 0 ? "btn-dark" : "btn-outline-dark")">Already Expired</a>
+    <a asp-controller="Reports" asp-action="Expiry" asp-route-days="7"
+       class="btn @(window == 7 ? "btn-danger" : "btn-outline-danger")">Within 7 Days (+ Expired)</a>
+    <a asp-controller="Reports" asp-action="Expiry" asp-route-days="30"
+       class="btn @(window == 30 ? "btn-warning" : "btn-outline-warning")">Within 30 Days</a>
+    <a asp-controller="Reports" asp-action="Expiry" asp-route-days="60"
+       class="btn @(window == 60 ? "btn-info" : "btn-outline-info")">Within 60 Days</a>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">@heading</span>
+        <span class="badge bg-secondary">@Model.Count batch(es)</span>
+    </div>
+    <div class="card-body p-0">
+        <partial name="_NearExpiryTable" model="Model" />
+    </div>
+</div>

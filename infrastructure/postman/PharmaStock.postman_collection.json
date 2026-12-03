@@ -1,0 +1,87 @@
+{
+  "info": {
+    "name": "PharmaStock API Gateway Collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Importable Postman collection routing through PharmaStock.ApiGateway (Ocelot) with JWT Bearer authentication."
+  },
+  "variable": [
+    { "key": "gatewayUrl", "value": "http://localhost:5100" },
+    { "key": "jwtToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth - Issue Dev JWT Token",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "url": "{{gatewayUrl}}/gateway/auth/token",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"pharmacist@pharmastock.local\",\n  \"role\": \"Pharmacist\"\n}"
+        }
+      }
+    },
+    {
+      "name": "2. ProductService - Search Medicines (Redis Cached)",
+      "request": {
+        "method": "GET",
+        "header": [ { "key": "Authorization", "value": "Bearer {{jwtToken}}" } ],
+        "url": "{{gatewayUrl}}/gateway/products/medicines?q=Amoxicillin"
+      }
+    },
+    {
+      "name": "3. StockService - Add Medicine Batch",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{gatewayUrl}}/gateway/stock/batches",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"medicineId\": 1,\n  \"supplierId\": 1,\n  \"batchNumber\": \"AMX-2027-01\",\n  \"manufacturingDate\": \"2026-10-01\",\n  \"expiryDate\": \"2028-10-01\",\n  \"purchasePrice\": 8.50,\n  \"sellingPrice\": 12.50,\n  \"quantity\": 100\n}"
+        }
+      }
+    },
+    {
+      "name": "4. StockService - FEFO Deduct",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{gatewayUrl}}/gateway/stock/fefo-deduct",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"medicineId\": 1,\n  \"quantity\": 15,\n  \"referenceNumber\": \"INV-POSTMAN-001\"\n}"
+        }
+      }
+    },
+    {
+      "name": "5. StockService - Near Expiry (30 Days)",
+      "request": {
+        "method": "GET",
+        "header": [ { "key": "Authorization", "value": "Bearer {{jwtToken}}" } ],
+        "url": "{{gatewayUrl}}/gateway/stock/expiring?days=30"
+      }
+    },
+    {
+      "name": "6. StockService - Low Stock Reorder Suggestions",
+      "request": {
+        "method": "GET",
+        "header": [ { "key": "Authorization", "value": "Bearer {{jwtToken}}" } ],
+        "url": "{{gatewayUrl}}/gateway/stock/low-stock"
+      }
+    },
+    {
+      "name": "7. OrderService - List Purchase Orders",
+      "request": {
+        "method": "GET",
+        "header": [ { "key": "Authorization", "value": "Bearer {{jwtToken}}" } ],
+        "url": "{{gatewayUrl}}/gateway/orders/purchase-orders"
+      }
+    }
+  ]
+}

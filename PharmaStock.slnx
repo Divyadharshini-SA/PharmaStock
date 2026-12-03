@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/functions/">
+    <Project Path="functions/PharmaStock.Functions/PharmaStock.Functions.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/PharmaStock.ApiGateway/PharmaStock.ApiGateway.csproj" />
+    <Project Path="src/PharmaStock.MVC/PharmaStock.MVC.csproj" />
+    <Project Path="src/PharmaStock.OrderService/PharmaStock.OrderService.csproj" />
+    <Project Path="src/PharmaStock.ProductService/PharmaStock.ProductService.csproj" />
+    <Project Path="src/PharmaStock.Shared/PharmaStock.Shared.csproj" />
+    <Project Path="src/PharmaStock.StockService/PharmaStock.StockService.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PharmaStock.Tests/PharmaStock.Tests.csproj" />
+  </Folder>
+</Solution>

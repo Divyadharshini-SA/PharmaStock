@@ -1,0 +1,92 @@
+@model DashboardSummaryDto
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Total Medicines</div>
+                    <div class="fs-4 fw-bold">@Model.TotalMedicines</div>
+                </div>
+                <span class="kpi-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-capsule"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Total Batches</div>
+                    <div class="fs-4 fw-bold">@Model.TotalBatches</div>
+                </div>
+                <span class="kpi-icon bg-info bg-opacity-10 text-info"><i class="bi bi-boxes"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Available Stock</div>
+                    <div class="fs-4 fw-bold">@Model.AvailableStock</div>
+                </div>
+                <span class="kpi-icon bg-success bg-opacity-10 text-success"><i class="bi bi-check2-circle"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Low Stock Medicines</div>
+                    <div class="fs-4 fw-bold text-warning">@Model.LowStockMedicines</div>
+                </div>
+                <span class="kpi-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-exclamation-triangle"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Near Expiry (30d)</div>
+                    <div class="fs-4 fw-bold text-warning">@Model.NearExpiryMedicines</div>
+                </div>
+                <span class="kpi-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-hourglass-split"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Expired Medicines</div>
+                    <div class="fs-4 fw-bold text-danger">@Model.ExpiredMedicines</div>
+                </div>
+                <span class="kpi-icon bg-danger bg-opacity-10 text-danger"><i class="bi bi-x-octagon"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Pending Purchase Orders</div>
+                    <div class="fs-4 fw-bold">@Model.PendingPurchaseOrders</div>
+                </div>
+                <span class="kpi-icon bg-secondary bg-opacity-10 text-secondary"><i class="bi bi-clipboard-check"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Total Sales</div>
+                    <div class="fs-4 fw-bold text-success">@Model.TotalSalesAmount.ToString("C")</div>
+                </div>
+                <span class="kpi-icon bg-success bg-opacity-10 text-success"><i class="bi bi-currency-dollar"></i></span>
+            </div>
+        </div>
+    </div>
+</div>

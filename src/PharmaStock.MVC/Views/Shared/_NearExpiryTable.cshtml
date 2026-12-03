@@ -1,0 +1,36 @@
+@model IReadOnlyList<NearExpiryReportItemDto>
+
+<div class="table-responsive">
+    <table class="table table-hover align-middle mb-0" data-paginate="true" data-page-size="10">
+        <thead class="table-light">
+            <tr>
+                <th>Medicine</th>
+                <th>Batch #</th>
+                <th>Expiry Date</th>
+                <th>Qty</th>
+                <th>Supplier</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="6" class="text-center text-muted py-3">No batches found in this expiry window.</td></tr>
+            }
+            else
+            {
+                foreach (var item in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold">@item.MedicineName</td>
+                        <td><code>@item.BatchNumber</code></td>
+                        <td>@item.ExpiryDate.ToString("yyyy-MM-dd")</td>
+                        <td>@item.AvailableQuantity</td>
+                        <td>@item.SupplierName</td>
+                        <td><expiry-badge bucket="@item.Bucket" days="@item.DaysUntilExpiry"></expiry-badge></td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>

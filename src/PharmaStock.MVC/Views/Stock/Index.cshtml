@@ -1,0 +1,90 @@
+@model IReadOnlyList<StockMovement>
+@{
+    ViewData["Title"] = "Stock Movement Ledger";
+}
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <input id="stockQueryInput" type="search" class="form-control" style="max-width: 300px;"
+           placeholder="Filter by medicine or reference..." value="@ViewBag.Query" />
+    <select id="stockTypeSelect" class="form-select" style="max-width: 220px;">
+        <option value="">All Movement Types</option>
+        @foreach (StockMovementType t in Enum.GetValues(typeof(StockMovementType)))
+        {
+            <option value="@((int)t)" selected="@(ViewBag.MovementType?.Equals(t) == true)">@t</option>
+        }
+    </select>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Timestamp (UTC)</th>
+                        <th>Medicine</th>
+                        <th>Batch</th>
+                        <th>Type</th>
+                        <th>Delta</th>
+                        <th>After</th>
+                        <th>Reference</th>
+                        <th>By</th>
+                    </tr>
+                </thead>
+                <tbody id="stockTbody">
+                    @foreach (var sm in Model)
+                    {
+                        <tr>
+                            <td class="small text-muted">@sm.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="fw-semibold">@sm.Medicine?.Name</td>
+                            <td><code>@(sm.Batch?.BatchNumber ?? "-")</code></td>
+                            <td><span class="badge bg-secondary">@sm.MovementType</span></td>
+                            <td class="fw-bold @(sm.QuantityDelta >= 0 ? "text-success" : "text-danger")">
+                                @(sm.QuantityDelta >= 0 ? $"+{sm.QuantityDelta}" : sm.QuantityDelta.ToString())
+                            </td>
+                            <td>@sm.QuantityAfter</td>
+                            <td>@sm.ReferenceNumber</td>
+                            <td>@sm.PerformedBy</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            function filterStock() {
+                $.getJSON('/stock/filter-ajax', {
+                    q: $('#stockQueryInput').val(),
+                    movementType: $('#stockTypeSelect').val()
+                }, function (res) {
+                    const $tbody = $('#stockTbody').empty();
+                    if (!res.items.length) {
+                        $tbody.append('<tr><td colspan="8" class="text-center text-muted py-3">No stock movements match your filter.</td></tr>');
+                        return;
+                    }
+                    res.items.forEach(function (item) {
+                        const cls = item.delta >= 0 ? 'text-success' : 'text-danger';
+                        const deltaText = item.delta >= 0 ? '+' + item.delta : item.delta;
+                        $tbody.append(`
+                            <tr>
+                                <td class="small text-muted">${item.timestamp}</td>
+                                <td class="fw-semibold">${$('<div>').text(item.medicine).html()}</td>
+                                <td><code>${$('<div>').text(item.batch).html()}</code></td>
+                                <td><span class="badge bg-secondary">${item.type}</span></td>
+                                <td class="fw-bold ${cls}">${deltaText}</td>
+                                <td>${item.after}</td>
+                                <td>${$('<div>').text(item.reference).html()}</td>
+                                <td>${$('<div>').text(item.performedBy).html()}</td>
+                            </tr>`);
+                    });
+                });
+            }
+            $('#stockQueryInput').on('input', filterStock);
+            $('#stockTypeSelect').on('change', filterStock);
+        });
+    </script>
+}

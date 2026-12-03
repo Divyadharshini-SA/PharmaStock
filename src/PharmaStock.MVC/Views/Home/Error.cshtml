@@ -1,0 +1,9 @@
+@{
+    ViewData["Title"] = "Error";
+}
+
+<div class="alert alert-danger shadow-sm">
+    <h5 class="alert-heading"><i class="bi bi-exclamation-octagon me-2"></i>Request Error</h5>
+    <p class="mb-0">@ViewBag.ErrorMessage</p>
+</div>
+<a asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary">Return to Dashboard</a>

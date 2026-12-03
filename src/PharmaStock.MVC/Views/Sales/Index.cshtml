@@ -1,0 +1,116 @@
+@model SaleCreateViewModel
+@{
+    ViewData["Title"] = "Sales (FEFO Dispensing)";
+}
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-cart-check text-success me-2"></i>Dispense Medicine (Automatic FEFO)
+            </div>
+            <div class="card-body">
+                <form asp-action="Dispense" method="post" id="saleForm">
+                    <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+                    <div class="mb-3">
+                        <label asp-for="MedicineId" class="form-label"></label>
+                        <select asp-for="MedicineId" asp-items="Model.Medicines" class="form-select" id="saleMedicineSelect"></select>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Quantity" class="form-label"></label>
+                        <input asp-for="Quantity" class="form-control" id="saleQtyInput" />
+                        <span asp-validation-for="Quantity" class="text-danger small"></span>
+                        <div id="batchAvailFeedback" class="small mt-1 text-muted"></div>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="CustomerName" class="form-label"></label>
+                        <input asp-for="CustomerName" class="form-control" />
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="PrescriptionReference" class="form-label"></label>
+                        <input asp-for="PrescriptionReference" class="form-control" />
+                    </div>
+                    <button type="submit" class="btn btn-success w-100">Complete Sale (FEFO)</button>
+                </form>
+
+                @if (Model.LastSaleResult is not null)
+                {
+                    <div class="alert alert-success mt-3 mb-0">
+                        <div class="fw-semibold">Invoice @Model.LastSaleResult.InvoiceNumber — @Model.LastSaleResult.TotalAmount.ToString("C")</div>
+                        <ul class="small mb-0 mt-1">
+                            @foreach (var d in Model.LastSaleResult.Deductions)
+                            {
+                                <li>Batch <code>@d.BatchNumber</code> (Exp @d.ExpiryDate:yyyy-MM-dd): deducted <strong>@d.DeductedQuantity</strong> @@ @d.UnitPrice.ToString("C")</li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Recent Sales &amp; FEFO Batch Allocations</div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Invoice #</th>
+                                <th>Customer</th>
+                                <th>Batches Deducted</th>
+                                <th>Total</th>
+                                <th>Date</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Model.RecentSales)
+                            {
+                                <tr>
+                                    <td><code>@s.InvoiceNumber</code></td>
+                                    <td>@(s.CustomerName ?? "Walk-in")</td>
+                                    <td class="small">
+                                        @foreach (var item in s.Items)
+                                        {
+                                            <div>@item.Medicine?.Name — <code>@item.Batch?.BatchNumber</code> (x @item.Quantity)</div>
+                                        }
+                                    </td>
+                                    <td class="fw-bold">@s.TotalAmount.ToString("C")</td>
+                                    <td class="small text-muted">@s.SaleDateUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        $(function () {
+            function checkAvailability() {
+                const medicineId = $('#saleMedicineSelect').val();
+                const qty = $('#saleQtyInput').val() || 1;
+                if (!medicineId) return;
+
+                $.getJSON('/batches/check-availability', { medicineId: medicineId, requestedQty: qty }, function (res) {
+                    if (!res.success) return;
+                    const $fb = $('#batchAvailFeedback');
+                    if (res.canFulfill) {
+                        $fb.removeClass('text-danger').addClass('text-success')
+                           .text(`Non-expired stock available: ${res.available} units (FEFO ready).`);
+                    } else {
+                        $fb.removeClass('text-success').addClass('text-danger')
+                           .text(`Insufficient non-expired stock! Available: ${res.available} units.`);
+                    }
+                });
+            }
+            $('#saleMedicineSelect, #saleQtyInput').on('change input', checkAvailability);
+            checkAvailability();
+        });
+    </script>
+}

@@ -1,0 +1,6 @@
+@PharmaStock.StockService_HostAddress = http://localhost:5104
+
+GET {{PharmaStock.StockService_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

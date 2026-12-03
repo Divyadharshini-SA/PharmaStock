@@ -1,0 +1,22 @@
+@{
+    ViewData["Title"] = "Settings";
+}
+
+<div class="card shadow-sm border-0" style="max-width: 560px;">
+    <div class="card-header bg-white fw-semibold">Application Preferences (Cookies &amp; Session)</div>
+    <div class="card-body">
+        <p class="small text-muted">Last Medicine Search (Session): <strong>@ViewBag.LastSearch</strong></p>
+        <form asp-action="SaveSettings" method="post">
+            <div class="mb-3">
+                <label class="form-label">Default Table Page Size (Cookie)</label>
+                <select name="pageSize" class="form-select">
+                    @foreach (var size in new[] { "10", "25", "50", "100" })
+                    {
+                        <option value="@size" selected="@(ViewBag.PageSize == size)">@size rows per page</option>
+                    }
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Save Preferences</button>
+        </form>
+    </div>
+</div>

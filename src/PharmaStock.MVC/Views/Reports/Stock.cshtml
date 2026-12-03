@@ -1,0 +1,54 @@
+@model IReadOnlyList<ReorderSuggestionDto>
+@{
+    ViewData["Title"] = "Stock & Reorder Report";
+    var summary = ViewBag.Summary as DashboardSummaryDto;
+}
+
+@if (summary is not null)
+{
+    <partial name="_SummaryCards" model="summary" />
+}
+
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white fw-semibold">Low-Stock Reorder Report</div>
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>SKU</th>
+                    <th>Medicine</th>
+                    <th>Available Stock</th>
+                    <th>Reorder Level</th>
+                    <th>Target Level</th>
+                    <th>Suggested Qty</th>
+                    <th>Preferred Supplier</th>
+                    <th>PO Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td><code>@r.Sku</code></td>
+                        <td class="fw-semibold">@r.MedicineName</td>
+                        <td class="text-danger fw-bold">@r.AvailableStock</td>
+                        <td>@r.ReorderLevel</td>
+                        <td>@r.TargetStockLevel</td>
+                        <td class="fw-bold">@r.SuggestedQuantity</td>
+                        <td>@(r.PreferredSupplierName ?? "Unassigned")</td>
+                        <td>
+                            @if (r.HasActivePurchaseOrder)
+                            {
+                                <span class="badge bg-info text-dark">Active PO</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-warning text-dark">Needs Order</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

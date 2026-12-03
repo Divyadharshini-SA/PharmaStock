@@ -1,0 +1,50 @@
+@model Medicine
+@{
+    ViewData["Title"] = Model.Name;
+}
+
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-semibold">@Model.Name (<code>@Model.Sku</code>)</h6>
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Back</a>
+    </div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-3"><strong>Generic Name:</strong> @Model.GenericName</div>
+            <div class="col-md-3"><strong>Category:</strong> @Model.Category?.Name</div>
+            <div class="col-md-3"><strong>Unit Price:</strong> @Model.UnitPrice.ToString("C")</div>
+            <div class="col-md-3"><strong>Reorder / Target:</strong> @Model.ReorderLevel / @Model.TargetStockLevel</div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white fw-semibold">Batches (Sorted by Expiry)</div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Batch #</th>
+                    <th>Supplier</th>
+                    <th>Mfg Date</th>
+                    <th>Expiry Date</th>
+                    <th>Available / Initial</th>
+                    <th>Selling Price</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in Model.Batches.OrderBy(x => x.ExpiryDate))
+                {
+                    <tr>
+                        <td><code>@b.BatchNumber</code></td>
+                        <td>@b.Supplier?.Name</td>
+                        <td>@b.ManufacturingDate.ToString("yyyy-MM-dd")</td>
+                        <td>@b.ExpiryDate.ToString("yyyy-MM-dd")</td>
+                        <td>@b.AvailableQuantity / @b.InitialQuantity</td>
+                        <td>@b.SellingPrice.ToString("C")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

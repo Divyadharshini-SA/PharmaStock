@@ -1,0 +1,30 @@
+@model PurchaseOrderCreateViewModel
+@{
+    ViewData["Title"] = "Create Purchase Order";
+}
+
+<div class="card shadow-sm border-0" style="max-width: 600px;">
+    <div class="card-header bg-white fw-semibold">Create Purchase Order</div>
+    <div class="card-body">
+        <form asp-action="Create" method="post">
+            <div class="mb-3">
+                <label asp-for="MedicineId" class="form-label"></label>
+                <select asp-for="MedicineId" asp-items="Model.Medicines" class="form-select"></select>
+            </div>
+            <div class="mb-3">
+                <label asp-for="SupplierId" class="form-label"></label>
+                <select asp-for="SupplierId" asp-items="Model.Suppliers" class="form-select"></select>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Quantity" class="form-label"></label>
+                <input asp-for="Quantity" class="form-control" />
+            </div>
+            <div class="mb-3">
+                <label asp-for="Notes" class="form-label"></label>
+                <textarea asp-for="Notes" class="form-control" rows="2"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Generate Purchase Order</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+        </form>
+    </div>
+</div>

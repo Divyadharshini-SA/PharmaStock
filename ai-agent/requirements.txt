@@ -1,0 +1,6 @@
+# Standard library only required for local RAG + MCP + Foundry REST integration.
+# Optional Azure SDK packages when deploying to Azure AI Foundry / Azure AI Search:
+# azure-ai-projects>=1.0.0
+# azure-search-documents>=11.4.0
+# azure-identity>=1.17.0
+# mcp>=1.0.0

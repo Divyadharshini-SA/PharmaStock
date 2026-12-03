@@ -1,0 +1,57 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  productservice:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.productservice
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__ProductDb=${PRODUCT_DB_CONNECTION}
+      - ConnectionStrings__Redis=redis:6379
+      - Jwt__SigningKey=${PHARMASTOCK_JWT_KEY}
+    ports:
+      - "5101:8080"
+    depends_on:
+      - redis
+
+  stockservice:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.stockservice
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__StockDb=${STOCK_DB_CONNECTION}
+      - ServiceBus__ConnectionString=${SERVICEBUS_CONNECTION}
+      - Jwt__SigningKey=${PHARMASTOCK_JWT_KEY}
+    ports:
+      - "5102:8080"
+
+  orderservice:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.orderservice
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__OrderDb=${ORDER_DB_CONNECTION}
+      - ServiceBus__ConnectionString=${SERVICEBUS_CONNECTION}
+      - Jwt__SigningKey=${PHARMASTOCK_JWT_KEY}
+    ports:
+      - "5103:8080"
+
+  apigateway:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.apigateway
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - Jwt__SigningKey=${PHARMASTOCK_JWT_KEY}
+    ports:
+      - "5100:8080"
+    depends_on:
+      - productservice
+      - stockservice
+      - orderservice

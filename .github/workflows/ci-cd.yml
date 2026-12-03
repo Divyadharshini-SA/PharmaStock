@@ -1,0 +1,95 @@
+name: PharmaStock CI/CD
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  ACR_NAME: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore PharmaStock.slnx
+
+      - name: Build solution
+        run: dotnet build PharmaStock.slnx --no-restore --configuration Release
+
+      - name: Run xUnit tests
+        run: dotnet test tests/PharmaStock.Tests/PharmaStock.Tests.csproj --no-build --configuration Release --verbosity normal
+
+  docker-build-and-push:
+    needs: build-and-test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC Managed Identity)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to Azure Container Registry
+        run: az acr login --name ${{ env.ACR_NAME }}
+
+      - name: Build and push Docker images
+        run: |
+          TAG=${{ github.sha }}
+          for svc in mvc productservice stockservice orderservice apigateway; do
+            docker build -f infrastructure/docker/Dockerfile.$svc -t $ACR_NAME.azurecr.io/pharmastock-$svc:$TAG .
+            docker push $ACR_NAME.azurecr.io/pharmastock-$svc:$TAG
+          done
+
+  deploy-development:
+    needs: docker-build-and-push
+    runs-on: ubuntu-latest
+    environment: Development
+    steps:
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy containers to Development App Services
+        run: |
+          echo "Deploying tagged images (${{ github.sha }}) to Development environment using Key Vault & Managed Identity."
+          az webapp config container set --name ${{ vars.DEV_MVC_APP }} --resource-group ${{ vars.AZURE_RG_DEV }} --container-image-name ${{ env.ACR_NAME }}.azurecr.io/pharmastock-mvc:${{ github.sha }}
+
+  deploy-production:
+    needs: deploy-development
+    runs-on: ubuntu-latest
+    environment: Production # Configure Required Reviewers in GitHub Environment Settings
+    steps:
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy containers to Production App Services
+        run: |
+          echo "Deploying approved release (${{ github.sha }}) to Production environment."
+          az webapp config container set --name ${{ vars.PROD_MVC_APP }} --resource-group ${{ vars.AZURE_RG_PROD }} --container-image-name ${{ env.ACR_NAME }}.azurecr.io/pharmastock-mvc:${{ github.sha }}
