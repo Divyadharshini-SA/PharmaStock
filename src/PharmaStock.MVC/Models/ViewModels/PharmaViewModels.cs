@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using PharmaStock.MVC.Models.Entities;
 using PharmaStock.Shared.DTOs;
+using PharmaStock.Shared.Enums;
 using PharmaStock.Shared.Validation;
 
 namespace PharmaStock.MVC.Models.ViewModels;
@@ -133,8 +134,55 @@ public sealed class SaleCreateViewModel
     public int Quantity { get; set; } = 1;
 
     public IEnumerable<SelectListItem> Medicines { get; set; } = [];
-    public IReadOnlyList<Sale> RecentSales { get; set; } = [];
+    public IReadOnlyList<SaleHistoryRowViewModel> RecentSales { get; set; } = [];
     public SaleResultDto? LastSaleResult { get; set; }
+}
+
+public sealed record SaleHistoryRowViewModel(
+    string InvoiceNumber,
+    string CustomerName,
+    decimal TotalAmount,
+    DateTime SaleDateUtc,
+    IReadOnlyList<string> BatchLines);
+
+public sealed record MedicineDetailsViewModel(
+    MedicineDetailDto Medicine,
+    IReadOnlyList<BatchDto> Batches);
+
+public sealed record PurchaseOrderRowViewModel(
+    int Id,
+    string OrderNumber,
+    int SupplierId,
+    string SupplierName,
+    PurchaseOrderStatus Status,
+    decimal TotalAmount,
+    string? Notes,
+    DateTime CreatedAtUtc,
+    IReadOnlyList<PurchaseOrderItemRowViewModel> Items);
+
+public sealed record PurchaseOrderItemRowViewModel(
+    int MedicineId,
+    string MedicineName,
+    int OrderedQuantity,
+    int ReceivedQuantity,
+    decimal UnitCost);
+
+public sealed class AdminCreateUserViewModel
+{
+    [Required, StringLength(120)]
+    public string FullName { get; set; } = string.Empty;
+
+    [Required, EmailAddress]
+    public string Email { get; set; } = string.Empty;
+
+    [Required, StringLength(100, MinimumLength = 8)]
+    [DataType(DataType.Password)]
+    public string Password { get; set; } = string.Empty;
+
+    [Required]
+    public string Role { get; set; } = "Pharmacist";
+
+    public int? SupplierId { get; set; }
 }
 
 public sealed class PurchaseOrderCreateViewModel

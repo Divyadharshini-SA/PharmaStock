@@ -1,4 +1,4 @@
-@model IReadOnlyList<StockMovement>
+@model IReadOnlyList<StockMovementDto>
 @{
     ViewData["Title"] = "Stock Movement Ledger";
 }
@@ -28,7 +28,7 @@
                         <th>Delta</th>
                         <th>After</th>
                         <th>Reference</th>
-                        <th>By</th>
+                        <th>Notes</th>
                     </tr>
                 </thead>
                 <tbody id="stockTbody">
@@ -36,15 +36,15 @@
                     {
                         <tr>
                             <td class="small text-muted">@sm.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
-                            <td class="fw-semibold">@sm.Medicine?.Name</td>
-                            <td><code>@(sm.Batch?.BatchNumber ?? "-")</code></td>
+                            <td class="fw-semibold">@sm.MedicineName</td>
+                            <td><code>@(sm.BatchNumber ?? "-")</code></td>
                             <td><span class="badge bg-secondary">@sm.MovementType</span></td>
                             <td class="fw-bold @(sm.QuantityDelta >= 0 ? "text-success" : "text-danger")">
                                 @(sm.QuantityDelta >= 0 ? $"+{sm.QuantityDelta}" : sm.QuantityDelta.ToString())
                             </td>
                             <td>@sm.QuantityAfter</td>
                             <td>@sm.ReferenceNumber</td>
-                            <td>@sm.PerformedBy</td>
+                            <td class="small">@sm.Notes</td>
                         </tr>
                     }
                 </tbody>
@@ -78,7 +78,7 @@
                                 <td class="fw-bold ${cls}">${deltaText}</td>
                                 <td>${item.after}</td>
                                 <td>${$('<div>').text(item.reference).html()}</td>
-                                <td>${$('<div>').text(item.performedBy).html()}</td>
+                                <td class="small">${$('<div>').text(item.performedBy).html()}</td>
                             </tr>`);
                     });
                 });

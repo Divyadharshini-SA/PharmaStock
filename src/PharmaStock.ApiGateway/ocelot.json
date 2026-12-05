@@ -24,11 +24,19 @@
       "AuthenticationOptions": { "AuthenticationProviderKey": "Bearer" }
     },
     {
+      "DownstreamPathTemplate": "/api/categories",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5101 } ],
+      "UpstreamPathTemplate": "/gateway/products/categories",
+      "UpstreamHttpMethod": [ "GET", "POST" ],
+      "AuthenticationOptions": { "AuthenticationProviderKey": "Bearer" }
+    },
+    {
       "DownstreamPathTemplate": "/api/suppliers",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5101 } ],
       "UpstreamPathTemplate": "/gateway/products/suppliers",
-      "UpstreamHttpMethod": [ "GET" ],
+      "UpstreamHttpMethod": [ "GET", "POST" ],
       "AuthenticationOptions": { "AuthenticationProviderKey": "Bearer" }
     },
     {

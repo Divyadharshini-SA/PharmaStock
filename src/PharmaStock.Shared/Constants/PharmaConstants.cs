@@ -9,6 +9,8 @@ public static class Roles
     public const string Pharmacist = "Pharmacist";
     public const string Supplier = "Supplier";
 
+    public const string SupplierIdClaim = "supplier_id";
+
     public static readonly string[] All = [Admin, Pharmacist, Supplier];
 }
 

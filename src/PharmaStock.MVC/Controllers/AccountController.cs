@@ -56,7 +56,7 @@ public sealed class AccountController : Controller
         }
 
         var result = await _signInManager.PasswordSignInAsync(
-            model.Email, model.Password, model.RememberMe, lockoutOnFailure: false);
+            model.Email, model.Password, model.RememberMe, lockoutOnFailure: true);
 
         if (result.Succeeded)
         {
@@ -66,6 +66,12 @@ public sealed class AccountController : Controller
                 return Redirect(model.ReturnUrl);
             }
             return RedirectToAction("Index", "Home");
+        }
+
+        if (result.IsLockedOut)
+        {
+            ModelState.AddModelError(string.Empty, "Account is temporarily locked due to multiple invalid login attempts.");
+            return View(model);
         }
 
         ModelState.AddModelError(string.Empty, "Invalid email or password.");
@@ -98,9 +104,11 @@ public sealed class AccountController : Controller
             return View(model);
         }
 
-        if (!Roles.All.Contains(model.Role))
+        // Security rule: public registration cannot assign the Admin role.
+        if (!string.Equals(model.Role, Roles.Pharmacist, StringComparison.Ordinal) &&
+            !string.Equals(model.Role, Roles.Supplier, StringComparison.Ordinal))
         {
-            ModelState.AddModelError(nameof(model.Role), "Invalid role selected.");
+            ModelState.AddModelError(nameof(model.Role), "Public registration only supports Pharmacist or Supplier roles.");
             return View(model);
         }
 
@@ -112,11 +120,20 @@ public sealed class AccountController : Controller
             }
         }
 
+        int? matchedSupplierId = null;
+        if (model.Role == Roles.Supplier)
+        {
+            var sup = await _db.Suppliers.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Email == model.Email.Trim());
+            matchedSupplierId = sup?.Id;
+        }
+
         var user = new ApplicationUser
         {
-            UserName = model.Email,
-            Email = model.Email,
-            FullName = model.FullName,
+            UserName = model.Email.Trim(),
+            Email = model.Email.Trim(),
+            FullName = model.FullName.Trim(),
+            SupplierId = matchedSupplierId,
             EmailConfirmed = true
         };
 
@@ -161,7 +178,49 @@ public sealed class AccountController : Controller
             userRoles[u.Id] = await _userManager.GetRolesAsync(u);
         }
         ViewBag.UserRoles = userRoles;
+        ViewBag.Suppliers = await _db.Suppliers.AsNoTracking().OrderBy(s => s.Name).ToListAsync();
         return View(users);
+    }
+
+    [HttpPost]
+    [Authorize(Roles = Roles.Admin)]
+    [ValidateAntiForgeryToken]
+    [Route("users/create")]
+    public async Task<IActionResult> CreateUser(AdminCreateUserViewModel model)
+    {
+        if (!ModelState.IsValid || !Roles.All.Contains(model.Role))
+        {
+            TempData["ToastError"] = "Please supply valid user details and role.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        foreach (var role in Roles.All)
+        {
+            if (!await _roleManager.RoleExistsAsync(role))
+            {
+                await _roleManager.CreateAsync(new IdentityRole(role));
+            }
+        }
+
+        var user = new ApplicationUser
+        {
+            UserName = model.Email.Trim(),
+            Email = model.Email.Trim(),
+            FullName = model.FullName.Trim(),
+            SupplierId = model.Role == Roles.Supplier ? model.SupplierId : null,
+            EmailConfirmed = true
+        };
+
+        var result = await _userManager.CreateAsync(user, model.Password);
+        if (!result.Succeeded)
+        {
+            TempData["ToastError"] = string.Join("; ", result.Errors.Select(e => e.Description));
+            return RedirectToAction(nameof(Users));
+        }
+
+        await _userManager.AddToRoleAsync(user, model.Role);
+        TempData["ToastSuccess"] = $"User '{user.Email}' created with role '{model.Role}'.";
+        return RedirectToAction(nameof(Users));
     }
 
     private async Task<bool> CanConnectSafelyAsync()

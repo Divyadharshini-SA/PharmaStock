@@ -12,11 +12,9 @@ using PharmaStock.StockService.Services;
 
 namespace PharmaStock.StockService.Controllers;
 
-public sealed record FefoDeductRequest(int MedicineId, int Quantity, string ReferenceNumber);
-
 [ApiController]
 [Route("api/stock")]
-[Authorize]
+[Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
 public sealed class StockController : ControllerBase
 {
     private readonly StockDbContext _db;
@@ -29,37 +27,90 @@ public sealed class StockController : ControllerBase
     }
 
     [HttpGet("batches")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     public async Task<IActionResult> GetBatches([FromQuery] int? medicineId, CancellationToken ct)
     {
         var q = _db.Batches.AsNoTracking().Include(b => b.Medicine).AsQueryable();
-        if (medicineId.HasValue)
+        if (medicineId.HasValue && medicineId.Value > 0)
         {
             q = q.Where(b => b.MedicineId == medicineId.Value);
         }
-        return Ok(await q.OrderBy(b => b.ExpiryDate).ToListAsync(ct));
+
+        var list = await q.OrderBy(b => b.ExpiryDate)
+            .Select(b => new BatchDto(
+                b.Id,
+                b.MedicineId,
+                b.Medicine != null ? b.Medicine.Name : $"Medicine #{b.MedicineId}",
+                b.SupplierId,
+                b.SupplierName,
+                b.BatchNumber,
+                b.ManufacturingDate,
+                b.ExpiryDate,
+                b.PurchasePrice,
+                b.SellingPrice,
+                b.InitialQuantity,
+                b.AvailableQuantity))
+            .ToListAsync(ct);
+
+        return Ok(list);
+    }
+
+    [HttpGet("batches/check-number")]
+    public async Task<IActionResult> CheckBatchNumber(
+        [FromQuery] int medicineId, [FromQuery] string batchNumber, CancellationToken ct)
+    {
+        if (medicineId <= 0 || string.IsNullOrWhiteSpace(batchNumber))
+        {
+            return Ok(new { unique = true });
+        }
+        bool exists = await _db.Batches.AnyAsync(
+            b => b.MedicineId == medicineId && b.BatchNumber == batchNumber.Trim(), ct);
+        return Ok(new { unique = !exists });
+    }
+
+    [HttpGet("batches/available")]
+    public async Task<IActionResult> GetAvailableForMedicine([FromQuery] int medicineId, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        int available = await _db.Batches
+            .Where(b => b.MedicineId == medicineId && b.AvailableQuantity > 0 && b.ExpiryDate > today)
+            .SumAsync(b => (int?)b.AvailableQuantity, ct) ?? 0;
+
+        return Ok(new { medicineId, available });
     }
 
     [HttpPost("batches")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     public async Task<IActionResult> AddBatch([FromBody] CreateBatchRequest req, CancellationToken ct)
     {
+        if (!ModelState.IsValid)
+        {
+            return ValidationProblem(ModelState);
+        }
+
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         if (req.ExpiryDate <= req.ManufacturingDate || req.ExpiryDate <= today)
         {
-            return BadRequest(new { message = "Invalid expiry date." });
+            return BadRequest(new { message = "Expiry date must be in the future and after manufacturing date." });
         }
 
-        if (await _db.Batches.AnyAsync(b => b.MedicineId == req.MedicineId && b.BatchNumber == req.BatchNumber.Trim(), ct))
+        if (req.SellingPrice < req.PurchasePrice)
         {
-            return Conflict(new { message = $"Duplicate batch number '{req.BatchNumber}'." });
+            return BadRequest(new { message = "Selling price cannot be lower than purchase price." });
         }
+
+        var normBatch = req.BatchNumber.Trim();
+        if (await _db.Batches.AnyAsync(b => b.MedicineId == req.MedicineId && b.BatchNumber == normBatch, ct))
+        {
+            return Conflict(new { message = $"Duplicate batch number '{normBatch}'." });
+        }
+
+        var med = await _db.MedicineCatalog.AsNoTracking().FirstOrDefaultAsync(m => m.Id == req.MedicineId, ct);
 
         var batch = new BatchEntity
         {
             MedicineId = req.MedicineId,
             SupplierId = req.SupplierId,
-            BatchNumber = req.BatchNumber.Trim(),
+            SupplierName = med?.PreferredSupplierName ?? $"Supplier #{req.SupplierId}",
+            BatchNumber = normBatch,
             ManufacturingDate = req.ManufacturingDate,
             ExpiryDate = req.ExpiryDate,
             PurchasePrice = req.PurchasePrice,
@@ -78,17 +129,71 @@ public sealed class StockController : ControllerBase
             MovementType = StockMovementType.PurchaseReceipt,
             QuantityDelta = req.Quantity,
             QuantityAfter = req.Quantity,
-            ReferenceNumber = batch.BatchNumber
+            ReferenceNumber = batch.BatchNumber,
+            Notes = $"Batch receipt ({batch.BatchNumber})"
         });
         await _db.SaveChangesAsync(ct);
 
-        return CreatedAtAction(nameof(GetBatches), new { medicineId = batch.MedicineId }, batch);
+        var dto = new BatchDto(
+            batch.Id, batch.MedicineId, med?.Name ?? $"Medicine #{batch.MedicineId}",
+            batch.SupplierId, batch.SupplierName, batch.BatchNumber,
+            batch.ManufacturingDate, batch.ExpiryDate, batch.PurchasePrice, batch.SellingPrice,
+            batch.InitialQuantity, batch.AvailableQuantity);
+
+        return CreatedAtAction(nameof(GetBatches), new { medicineId = batch.MedicineId }, dto);
+    }
+
+    [HttpGet("movements")]
+    public async Task<IActionResult> GetMovements(
+        [FromQuery] StockMovementType? movementType, [FromQuery] string? q, CancellationToken ct)
+    {
+        var query = _db.StockMovements.AsNoTracking().AsQueryable();
+        if (movementType.HasValue)
+        {
+            query = query.Where(sm => sm.MovementType == movementType.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim();
+            var matchingMedIds = await _db.MedicineCatalog
+                .Where(m => m.Name.Contains(term))
+                .Select(m => m.Id)
+                .ToListAsync(ct);
+
+            query = query.Where(sm =>
+                matchingMedIds.Contains(sm.MedicineId) ||
+                (sm.ReferenceNumber != null && sm.ReferenceNumber.Contains(term)));
+        }
+
+        var movements = await query.OrderByDescending(sm => sm.CreatedAtUtc).Take(100).ToListAsync(ct);
+        var medNames = await _db.MedicineCatalog.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Name, ct);
+        var batchNums = await _db.Batches.AsNoTracking().ToDictionaryAsync(b => b.Id, b => b.BatchNumber, ct);
+
+        var result = movements.Select(sm => new StockMovementDto(
+            sm.Id,
+            sm.MedicineId,
+            medNames.GetValueOrDefault(sm.MedicineId, $"Medicine #{sm.MedicineId}"),
+            sm.BatchId,
+            sm.BatchId.HasValue ? batchNums.GetValueOrDefault(sm.BatchId.Value, "-") : "-",
+            sm.MovementType,
+            sm.QuantityDelta,
+            sm.QuantityAfter,
+            sm.ReferenceNumber,
+            sm.Notes,
+            sm.CreatedAtUtc)).ToList();
+
+        return Ok(result);
     }
 
     [HttpPost("fefo-deduct")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
-    public async Task<IActionResult> DeductFefo([FromBody] FefoDeductRequest req, CancellationToken ct)
+    public async Task<IActionResult> DeductFefo([FromBody] FefoDeductApiRequest req, CancellationToken ct)
     {
+        if (!ModelState.IsValid)
+        {
+            return ValidationProblem(ModelState);
+        }
+
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var batches = await _db.Batches
             .Where(b => b.MedicineId == req.MedicineId && b.AvailableQuantity > 0 && b.ExpiryDate > today)
@@ -133,7 +238,9 @@ public sealed class StockController : ControllerBase
 
         var catalog = await _db.MedicineCatalog.AsNoTracking().FirstOrDefaultAsync(m => m.Id == req.MedicineId, ct);
         int remaining = batches.Sum(b => b.AvailableQuantity);
-        if (catalog is not null && remaining <= catalog.ReorderLevel)
+        bool triggeredLowStock = catalog is not null && remaining <= catalog.ReorderLevel;
+
+        if (triggeredLowStock && catalog is not null)
         {
             await _publisher.PublishStockBelowReorderAsync(new StockBelowReorderEvent
             {
@@ -148,15 +255,14 @@ public sealed class StockController : ControllerBase
             }, ct);
         }
 
-        return Ok(new { deductions = plan, remainingStock = remaining });
+        return Ok(new FefoDeductApiResponse(plan, remaining, triggeredLowStock));
     }
 
     [HttpGet("expiring")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     public async Task<IActionResult> GetExpiring([FromQuery] int days = 30, CancellationToken ct = default)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var maxDate = today.AddDays(Math.Clamp(days, 1, 365));
+        var maxDate = today.AddDays(Math.Clamp(days, 0, 365));
 
         var batches = await _db.Batches.AsNoTracking()
             .Include(b => b.Medicine)
@@ -179,7 +285,6 @@ public sealed class StockController : ControllerBase
     }
 
     [HttpGet("low-stock")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     public async Task<IActionResult> GetLowStock(CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -203,5 +308,52 @@ public sealed class StockController : ControllerBase
             .ToList();
 
         return Ok(low);
+    }
+
+    [HttpGet("summary")]
+    public async Task<IActionResult> GetSummary(CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var batches = await _db.Batches.AsNoTracking().ToListAsync(ct);
+
+        int availableStock = batches.Where(b => b.ExpiryDate > today && b.AvailableQuantity > 0).Sum(b => b.AvailableQuantity);
+        int nearExpiry = batches.Count(b => b.AvailableQuantity > 0 && b.ExpiryDate > today && b.ExpiryDate <= today.AddDays(30));
+        int expired = batches.Count(b => b.AvailableQuantity > 0 && b.ExpiryDate <= today);
+
+        return Ok(new StockSummaryDto(batches.Count, availableStock, nearExpiry, expired));
+    }
+
+    [HttpPost("catalog-sync")]
+    public async Task<IActionResult> SyncCatalog([FromBody] CatalogSyncRequest req, CancellationToken ct)
+    {
+        var existing = await _db.MedicineCatalog.FirstOrDefaultAsync(m => m.Id == req.Id, ct);
+        if (existing is null)
+        {
+            _db.MedicineCatalog.Add(new StockMedicineCatalog
+            {
+                Id = req.Id,
+                Name = req.Name,
+                Sku = req.Sku,
+                ReorderLevel = req.ReorderLevel,
+                TargetStockLevel = req.TargetStockLevel,
+                PreferredSupplierId = req.PreferredSupplierId,
+                PreferredSupplierName = req.PreferredSupplierName
+            });
+        }
+        else
+        {
+            existing.Name = req.Name;
+            existing.Sku = req.Sku;
+            existing.ReorderLevel = req.ReorderLevel;
+            existing.TargetStockLevel = req.TargetStockLevel;
+            if (req.PreferredSupplierId.HasValue)
+            {
+                existing.PreferredSupplierId = req.PreferredSupplierId;
+                existing.PreferredSupplierName = req.PreferredSupplierName;
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return Ok();
     }
 }

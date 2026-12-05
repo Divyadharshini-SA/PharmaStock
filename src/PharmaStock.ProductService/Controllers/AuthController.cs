@@ -1,80 +1,116 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.IdentityModel.Tokens;
-using PharmaStock.Shared.Constants;
+using MySql.Data.MySqlClient;
+using PharmaStock.Shared.DTOs;
+using PharmaStock.Shared.Security;
+using PharmaStock.Shared.Utilities;
 
 namespace PharmaStock.ProductService.Controllers;
-
-public sealed record TokenRequest(string Email, string Role);
 
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController : ControllerBase
 {
     private readonly IConfiguration _config;
-    private readonly IHostEnvironment _env;
+    private readonly PasswordHasher<IdentityUser> _passwordHasher = new();
 
-    public AuthController(IConfiguration config, IHostEnvironment env)
+    public AuthController(IConfiguration config)
     {
         _config = config;
-        _env = env;
     }
 
     /// <summary>
-    /// Issues a signed JWT for local/dev API &amp; Postman verification using the configured signing key.
-    /// In production, integrate with ASP.NET Core Identity / Entra ID and Azure Key Vault.
+    /// Authenticates user credentials (email + password) against the Identity store
+    /// and issues a signed JWT containing only the user's verified roles and SupplierId.
     /// </summary>
     [HttpPost("token")]
     [AllowAnonymous]
-    public IActionResult IssueToken([FromBody] TokenRequest request)
+    public async Task<IActionResult> IssueToken([FromBody] TokenLoginRequest request, CancellationToken ct)
     {
-        if (!_env.IsDevelopment())
+        if (!ModelState.IsValid)
+        {
+            return ValidationProblem(ModelState);
+        }
+
+        var identityConn = ConnectionStringHelper.ResolveMySqlConnectionString(
+            _config, "IdentityDb", "pharmastock");
+
+        string? userId = null;
+        string? email = null;
+        string? passwordHash = null;
+        int? supplierId = null;
+        DateTimeOffset? lockoutEnd = null;
+        var roles = new List<string>();
+
+        await using var conn = new MySqlConnection(identityConn);
+        await conn.OpenAsync(ct);
+
+        const string userSql = """
+            SELECT Id, Email, PasswordHash, SupplierId, LockoutEnd
+            FROM AspNetUsers
+            WHERE NormalizedEmail = @normEmail
+            LIMIT 1;
+            """;
+
+        await using (var cmd = new MySqlCommand(userSql, conn))
+        {
+            cmd.Parameters.AddWithValue("@normEmail", request.Email.Trim().ToUpperInvariant());
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                userId = reader.GetString(0);
+                email = reader.IsDBNull(1) ? request.Email : reader.GetString(1);
+                passwordHash = reader.IsDBNull(2) ? null : reader.GetString(2);
+                supplierId = reader.IsDBNull(3) ? null : reader.GetInt32(3);
+                if (!reader.IsDBNull(4))
+                {
+                    lockoutEnd = reader.GetDateTime(4);
+                }
+            }
+        }
+
+        if (userId is null || string.IsNullOrWhiteSpace(passwordHash))
+        {
+            return Unauthorized(new { message = "Invalid email or password." });
+        }
+
+        if (lockoutEnd.HasValue && lockoutEnd.Value > DateTimeOffset.UtcNow)
+        {
+            return Unauthorized(new { message = "Account is temporarily locked due to multiple failed login attempts." });
+        }
+
+        var identityUser = new IdentityUser { Id = userId, Email = email, UserName = email };
+        var verify = _passwordHasher.VerifyHashedPassword(identityUser, passwordHash, request.Password);
+        if (verify == PasswordVerificationResult.Failed)
+        {
+            return Unauthorized(new { message = "Invalid email or password." });
+        }
+
+        const string rolesSql = """
+            SELECT r.Name
+            FROM AspNetUserRoles ur
+            INNER JOIN AspNetRoles r ON r.Id = ur.RoleId
+            WHERE ur.UserId = @userId;
+            """;
+
+        await using (var roleCmd = new MySqlCommand(rolesSql, conn))
+        {
+            roleCmd.Parameters.AddWithValue("@userId", userId);
+            await using var reader = await roleCmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                roles.Add(reader.GetString(0));
+            }
+        }
+
+        if (roles.Count == 0)
         {
             return Forbid();
         }
 
-        if (string.IsNullOrWhiteSpace(request.Email) || !Roles.All.Contains(request.Role))
-        {
-            return BadRequest(new { message = "Valid email and role (Admin, Pharmacist, or Supplier) are required." });
-        }
-
-        var signingKey = _config["Jwt:SigningKey"]
-            ?? Environment.GetEnvironmentVariable("PHARMASTOCK_JWT_KEY");
-
-        if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32)
-        {
-            return Problem(
-                title: "JWT signing key not configured",
-                detail: "Configure Jwt:SigningKey via User Secrets, Azure Key Vault, or PHARMASTOCK_JWT_KEY (>= 32 chars).",
-                statusCode: 500);
-        }
-
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var claims = new[]
-        {
-            new Claim(JwtRegisteredClaimNames.Sub, request.Email),
-            new Claim(JwtRegisteredClaimNames.Email, request.Email),
-            new Claim(ClaimTypes.Name, request.Email),
-            new Claim(ClaimTypes.Role, request.Role)
-        };
-
-        var token = new JwtSecurityToken(
-            issuer: _config["Jwt:Issuer"] ?? "PharmaStock",
-            audience: _config["Jwt:Audience"] ?? "PharmaStockClients",
-            claims: claims,
-            expires: DateTime.UtcNow.AddHours(4),
-            signingCredentials: creds);
-
-        return Ok(new
-        {
-            accessToken = new JwtSecurityTokenHandler().WriteToken(token),
-            expiresUtc = token.ValidTo,
-            role = request.Role
-        });
+        var expires = DateTime.UtcNow.AddHours(4);
+        var jwt = JwtSettingsHelper.CreateJwtToken(_config, email!, roles, supplierId, TimeSpan.FromHours(4));
+        return Ok(new TokenLoginResponse(jwt, expires, roles, supplierId));
     }
 }

@@ -10,14 +10,14 @@
   ],
   "item": [
     {
-      "name": "1. Auth - Issue Dev JWT Token",
+      "name": "1. Auth - Login & Issue JWT Token",
       "request": {
         "method": "POST",
         "header": [ { "key": "Content-Type", "value": "application/json" } ],
         "url": "{{gatewayUrl}}/gateway/auth/token",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"pharmacist@pharmastock.local\",\n  \"role\": \"Pharmacist\"\n}"
+          "raw": "{\n  \"email\": \"user1@gmail.com\",\n  \"password\": \"<your-password>\"\n}"
         }
       }
     },

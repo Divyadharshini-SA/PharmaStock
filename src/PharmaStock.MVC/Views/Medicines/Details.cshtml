@@ -1,19 +1,19 @@
-@model Medicine
+@model MedicineDetailsViewModel
 @{
-    ViewData["Title"] = Model.Name;
+    ViewData["Title"] = Model.Medicine.Name;
 }
 
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <h6 class="mb-0 fw-semibold">@Model.Name (<code>@Model.Sku</code>)</h6>
+        <h6 class="mb-0 fw-semibold">@Model.Medicine.Name (<code>@Model.Medicine.Sku</code>)</h6>
         <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Back</a>
     </div>
     <div class="card-body">
         <div class="row g-3">
-            <div class="col-md-3"><strong>Generic Name:</strong> @Model.GenericName</div>
-            <div class="col-md-3"><strong>Category:</strong> @Model.Category?.Name</div>
-            <div class="col-md-3"><strong>Unit Price:</strong> @Model.UnitPrice.ToString("C")</div>
-            <div class="col-md-3"><strong>Reorder / Target:</strong> @Model.ReorderLevel / @Model.TargetStockLevel</div>
+            <div class="col-md-3"><strong>Generic Name:</strong> @Model.Medicine.GenericName</div>
+            <div class="col-md-3"><strong>Category:</strong> @Model.Medicine.CategoryName</div>
+            <div class="col-md-3"><strong>Unit Price:</strong> @Model.Medicine.UnitPrice.ToString("C")</div>
+            <div class="col-md-3"><strong>Reorder / Target:</strong> @Model.Medicine.ReorderLevel / @Model.Medicine.TargetStockLevel</div>
         </div>
     </div>
 </div>
@@ -37,7 +37,7 @@
                 {
                     <tr>
                         <td><code>@b.BatchNumber</code></td>
-                        <td>@b.Supplier?.Name</td>
+                        <td>@b.SupplierName</td>
                         <td>@b.ManufacturingDate.ToString("yyyy-MM-dd")</td>
                         <td>@b.ExpiryDate.ToString("yyyy-MM-dd")</td>
                         <td>@b.AvailableQuantity / @b.InitialQuantity</td>

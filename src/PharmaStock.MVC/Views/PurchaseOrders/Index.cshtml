@@ -1,18 +1,19 @@
-@model IReadOnlyList<PurchaseOrder>
+@model IReadOnlyList<PurchaseOrderRowViewModel>
 @{
     ViewData["Title"] = "Purchase Orders";
     var suggestions = ViewBag.Suggestions as IReadOnlyList<ReorderSuggestionDto> ?? [];
+    bool isStaff = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Pharmacist);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h6 class="mb-0 text-muted">Active &amp; Historical Purchase Orders</h6>
-    @if (User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Pharmacist))
+    <h6 class="mb-0 text-muted">@(isStaff ? "Active & Historical Purchase Orders" : "Your Supplier Purchase Orders")</h6>
+    @if (isStaff)
     {
         <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Purchase Order</a>
     }
 </div>
 
-@if (suggestions.Count > 0)
+@if (isStaff && suggestions.Count > 0)
 {
     <div class="alert alert-info shadow-sm mb-4">
         <div class="fw-semibold mb-1"><i class="bi bi-info-circle me-1"></i>Low-Stock Reorder Recommendations (@suggestions.Count)</div>
@@ -21,7 +22,7 @@
             {
                 <span class="badge bg-white text-dark border p-2">
                     @s.MedicineName (Avail: @s.AvailableStock / Reorder: @s.ReorderLevel) → Suggest @s.SuggestedQuantity
-                    @if (!s.HasActivePurchaseOrder && (User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Pharmacist)))
+                    @if (!s.HasActivePurchaseOrder)
                     {
                         <a class="ms-2 text-primary fw-bold"
                            asp-action="Create"
@@ -46,41 +47,48 @@
                         <th>Items</th>
                         <th>Total</th>
                         <th>Status</th>
-                        <th>Created By</th>
+                        <th>Created (UTC)</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var po in Model)
+                    @if (Model.Count == 0)
                     {
-                        <tr>
-                            <td><code>@po.OrderNumber</code></td>
-                            <td class="fw-semibold">@po.Supplier?.Name</td>
-                            <td class="small">
-                                @foreach (var i in po.Items)
-                                {
-                                    <div>@i.Medicine?.Name x @i.OrderedQuantity</div>
-                                }
-                            </td>
-                            <td class="fw-bold">@po.TotalAmount.ToString("C")</td>
-                            <td><span class="badge bg-primary">@po.Status</span></td>
-                            <td class="small">@po.CreatedBy</td>
-                            <td class="text-end">
-                                @if (po.Status == PurchaseOrderStatus.PendingApproval && User.IsInRole(Roles.Admin))
-                                {
-                                    <form asp-action="Approve" asp-route-id="@po.Id" method="post" class="d-inline">
-                                        <button type="submit" class="btn btn-sm btn-outline-success">Approve</button>
-                                    </form>
-                                }
-                                @if ((po.Status == PurchaseOrderStatus.Approved || po.Status == PurchaseOrderStatus.Ordered || po.Status == PurchaseOrderStatus.PendingApproval)
-                                    && (User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Pharmacist)))
-                                {
-                                    <form asp-action="Receive" asp-route-id="@po.Id" method="post" class="d-inline">
-                                        <button type="submit" class="btn btn-sm btn-success">Receive Stock</button>
-                                    </form>
-                                }
-                            </td>
-                        </tr>
+                        <tr><td colspan="7" class="text-center text-muted py-3">No purchase orders found.</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var po in Model)
+                        {
+                            <tr>
+                                <td><code>@po.OrderNumber</code></td>
+                                <td class="fw-semibold">@po.SupplierName</td>
+                                <td class="small">
+                                    @foreach (var i in po.Items)
+                                    {
+                                        <div>@i.MedicineName x @i.OrderedQuantity</div>
+                                    }
+                                </td>
+                                <td class="fw-bold">@po.TotalAmount.ToString("C")</td>
+                                <td><span class="badge bg-primary">@po.Status</span></td>
+                                <td class="small text-muted">@po.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="text-end">
+                                    @if (po.Status == PurchaseOrderStatus.PendingApproval && User.IsInRole(Roles.Admin))
+                                    {
+                                        <form asp-action="Approve" asp-route-id="@po.Id" method="post" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-success">Approve</button>
+                                        </form>
+                                    }
+                                    @if ((po.Status == PurchaseOrderStatus.Approved || po.Status == PurchaseOrderStatus.Ordered || po.Status == PurchaseOrderStatus.PendingApproval)
+                                        && isStaff)
+                                    {
+                                        <form asp-action="Receive" asp-route-id="@po.Id" method="post" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-success">Receive Stock</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>

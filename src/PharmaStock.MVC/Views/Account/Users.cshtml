@@ -2,32 +2,80 @@
 @{
     ViewData["Title"] = "User Management";
     var roleMap = ViewBag.UserRoles as Dictionary<string, IList<string>> ?? new();
+    var suppliers = ViewBag.Suppliers as IReadOnlyList<Supplier> ?? [];
 }
 
-<div class="card shadow-sm border-0">
-    <div class="card-header bg-white fw-semibold">Registered Users &amp; Roles</div>
-    <div class="card-body p-0">
-        <table class="table table-hover mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>Full Name</th>
-                    <th>Email</th>
-                    <th>Roles</th>
-                    <th>Created</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var u in Model)
-                {
-                    var roles = roleMap.TryGetValue(u.Id, out var r) ? string.Join(", ", r) : "-";
-                    <tr>
-                        <td class="fw-semibold">@u.FullName</td>
-                        <td>@u.Email</td>
-                        <td><span class="badge bg-primary">@roles</span></td>
-                        <td>@u.CreatedAtUtc.ToString("yyyy-MM-dd")</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Registered Users &amp; Roles</div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Full Name</th>
+                            <th>Email</th>
+                            <th>Roles</th>
+                            <th>Supplier ID</th>
+                            <th>Created</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var u in Model)
+                        {
+                            var roles = roleMap.TryGetValue(u.Id, out var r) ? string.Join(", ", r) : "-";
+                            <tr>
+                                <td class="fw-semibold">@u.FullName</td>
+                                <td>@u.Email</td>
+                                <td><span class="badge bg-primary">@roles</span></td>
+                                <td>@(u.SupplierId?.ToString() ?? "-")</td>
+                                <td>@u.CreatedAtUtc.ToString("yyyy-MM-dd")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Create User (Admin Only)</div>
+            <div class="card-body">
+                <form asp-action="CreateUser" method="post">
+                    <div class="mb-2">
+                        <label class="form-label">Full Name</label>
+                        <input name="FullName" class="form-control" required />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Email</label>
+                        <input name="Email" type="email" class="form-control" required />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Password (min 8 chars, upper+lower+digit)</label>
+                        <input name="Password" type="password" class="form-control" required minlength="8" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Role</label>
+                        <select name="Role" class="form-select">
+                            <option value="Pharmacist">Pharmacist</option>
+                            <option value="Admin">Admin</option>
+                            <option value="Supplier">Supplier</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Linked Supplier (for Supplier role)</label>
+                        <select name="SupplierId" class="form-select">
+                            <option value="">None</option>
+                            @foreach (var s in suppliers)
+                            {
+                                <option value="@s.Id">@s.Name (#@s.Id)</option>
+                            }
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Create User</button>
+                </form>
+            </div>
+        </div>
     </div>
 </div>

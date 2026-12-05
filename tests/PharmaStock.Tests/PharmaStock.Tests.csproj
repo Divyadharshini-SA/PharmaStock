@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PharmaStock.Shared\PharmaStock.Shared.csproj" />
     <ProjectReference Include="..\..\src\PharmaStock.MVC\PharmaStock.MVC.csproj" />
+    <ProjectReference Include="..\..\src\PharmaStock.OrderService\PharmaStock.OrderService.csproj" />
   </ItemGroup>
 
 </Project>

@@ -69,11 +69,11 @@
                             {
                                 <tr>
                                     <td><code>@s.InvoiceNumber</code></td>
-                                    <td>@(s.CustomerName ?? "Walk-in")</td>
+                                    <td>@s.CustomerName</td>
                                     <td class="small">
-                                        @foreach (var item in s.Items)
+                                        @foreach (var line in s.BatchLines)
                                         {
-                                            <div>@item.Medicine?.Name — <code>@item.Batch?.BatchNumber</code> (x @item.Quantity)</div>
+                                            <div>@line</div>
                                         }
                                     </td>
                                     <td class="fw-bold">@s.TotalAmount.ToString("C")</td>

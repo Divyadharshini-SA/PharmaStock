@@ -2,9 +2,11 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PharmaStock.MVC.Models.ViewModels;
-using PharmaStock.MVC.Services;
+using PharmaStock.MVC.Services.Gateway;
 using PharmaStock.Shared.Constants;
+using PharmaStock.Shared.DTOs;
 using PharmaStock.Shared.Enums;
+using PharmaStock.Shared.Exceptions;
 
 namespace PharmaStock.MVC.Controllers;
 
@@ -12,17 +14,12 @@ namespace PharmaStock.MVC.Controllers;
 [Route("ai-assistant")]
 public sealed class AiAssistantController : Controller
 {
-    private readonly IReportService _reportService;
-    private readonly IReorderService _reorderService;
+    private readonly IPharmaGatewayClient _gateway;
     private readonly IWebHostEnvironment _env;
 
-    public AiAssistantController(
-        IReportService reportService,
-        IReorderService reorderService,
-        IWebHostEnvironment env)
+    public AiAssistantController(IPharmaGatewayClient gateway, IWebHostEnvironment env)
     {
-        _reportService = reportService;
-        _reorderService = reorderService;
+        _gateway = gateway;
         _env = env;
     }
 
@@ -53,22 +50,50 @@ public sealed class AiAssistantController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmReorder(int medicineId, CancellationToken ct)
     {
-        var po = await _reorderService.TryAutoGeneratePurchaseOrderAsync(
-            medicineId,
-            $"{User.Identity?.Name ?? "Staff"} (AI Confirmed)",
-            ct);
+        var lowStock = await _gateway.GetLowStockAsync(ct);
+        var match = lowStock.FirstOrDefault(r => r.MedicineId == medicineId);
+        if (match is null || match.SuggestedQuantity <= 0)
+        {
+            TempData["ToastInfo"] = "Stock is already above reorder level.";
+            return RedirectToAction(nameof(Index));
+        }
 
-        TempData["ToastSuccess"] = po is not null
-            ? $"Confirmed: Purchase Order {po.OrderNumber} created."
-            : "No purchase order created (stock may already be sufficient or an active PO already exists).";
+        try
+        {
+            var med = await _gateway.GetMedicineByIdAsync(medicineId, ct);
+            decimal unitCost = med is not null ? Math.Round(med.UnitPrice * 0.70m, 2) : 5.00m;
+
+            var po = await _gateway.CreatePurchaseOrderAsync(new CreatePurchaseOrderApiRequest(
+                medicineId,
+                match.PreferredSupplierId ?? 1,
+                match.SuggestedQuantity,
+                Math.Max(0.01m, unitCost),
+                $"AI Confirmed reorder by {User.Identity?.Name ?? "Staff"}"), ct);
+
+            TempData["ToastSuccess"] = $"Confirmed: Purchase Order {po.OrderNumber} created via API Gateway.";
+        }
+        catch (PharmaStockException ex)
+        {
+            TempData["ToastError"] = ex.Message;
+        }
 
         return RedirectToAction(nameof(Index));
     }
 
     private async Task<AiAssistantViewModel> BuildAnalysisAsync(string question, CancellationToken ct)
     {
-        var expiryItems = await _reportService.GetExpiryReportAsync(30, ct);
-        var reorders = await _reorderService.GetReorderSuggestionsAsync(ct);
+        var expiryItems = await _gateway.GetExpiringAsync(30, ct);
+        var lowStock = await _gateway.GetLowStockAsync(ct);
+        var pos = await _gateway.GetPurchaseOrdersAsync(ct);
+
+        var activeMedIds = pos
+            .Where(p => p.Status is not PurchaseOrderStatus.Received and not PurchaseOrderStatus.Cancelled)
+            .SelectMany(p => p.Items.Select(i => i.MedicineId))
+            .ToHashSet();
+
+        var reorders = lowStock
+            .Select(r => r with { HasActivePurchaseOrder = activeMedIds.Contains(r.MedicineId) })
+            .ToList();
 
         var thisMonth = expiryItems
             .Where(e => e.Bucket is ExpiryBucket.Expired or ExpiryBucket.Within7Days or ExpiryBucket.Within30Days)
@@ -90,15 +115,13 @@ public sealed class AiAssistantController : Controller
             sb.AppendLine($"  - **{r.MedicineName}** (`{r.Sku}`): Available `{r.AvailableStock}` ≤ Reorder `{r.ReorderLevel}` → Suggested order: **{r.SuggestedQuantity}** units.");
         }
 
-        var citations = DiscoverRagCitations();
-
         return new AiAssistantViewModel
         {
             Question = question,
             AnswerMarkdown = sb.ToString(),
             ExpiringThisMonth = thisMonth,
             ReorderSuggestions = reorders,
-            GroundedPolicyCitations = citations,
+            GroundedPolicyCitations = DiscoverRagCitations(),
             RequirePurchaseOrderConfirmation = reorders.Any(r => !r.HasActivePurchaseOrder)
         };
     }

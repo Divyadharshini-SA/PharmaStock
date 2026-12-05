@@ -1,20 +1,21 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PharmaStock.MVC.Services;
+using PharmaStock.MVC.Services.Gateway;
+using PharmaStock.Shared.Constants;
+using PharmaStock.Shared.DTOs;
+using PharmaStock.Shared.Enums;
 
 namespace PharmaStock.MVC.Controllers;
 
-[Authorize]
+[Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
 [Route("reports")]
 public sealed class ReportsController : Controller
 {
-    private readonly IReportService _reportService;
-    private readonly IReorderService _reorderService;
+    private readonly IPharmaGatewayClient _gateway;
 
-    public ReportsController(IReportService reportService, IReorderService reorderService)
+    public ReportsController(IPharmaGatewayClient gateway)
     {
-        _reportService = reportService;
-        _reorderService = reorderService;
+        _gateway = gateway;
     }
 
     /// <summary>
@@ -27,15 +28,46 @@ public sealed class ReportsController : Controller
         int window = days ?? 60;
         HttpContext.Session.SetInt32("LastExpiryWindowDays", window);
         ViewBag.DaysWindow = window;
-        var report = await _reportService.GetExpiryReportAsync(window, ct);
+        var report = await _gateway.GetExpiringAsync(window, ct);
         return View(report);
     }
 
     [HttpGet("stock")]
     public async Task<IActionResult> Stock(CancellationToken ct)
     {
-        ViewBag.Summary = await _reportService.GetDashboardSummaryAsync(ct);
-        var suggestions = await _reorderService.GetReorderSuggestionsAsync(ct);
+        var medsTask = _gateway.GetMedicinesAsync(null, null, ct);
+        var stockTask = _gateway.GetStockSummaryAsync(ct);
+        var orderTask = _gateway.GetOrderSummaryAsync(ct);
+        var lowStockTask = _gateway.GetLowStockAsync(ct);
+        var poTask = _gateway.GetPurchaseOrdersAsync(ct);
+
+        await Task.WhenAll(medsTask, stockTask, orderTask, lowStockTask, poTask);
+
+        var meds = await medsTask;
+        var stock = await stockTask;
+        var order = await orderTask;
+        var lowStock = await lowStockTask;
+        var pos = await poTask;
+
+        var activeMedIds = pos
+            .Where(p => p.Status is not PurchaseOrderStatus.Received and not PurchaseOrderStatus.Cancelled)
+            .SelectMany(p => p.Items.Select(i => i.MedicineId))
+            .ToHashSet();
+
+        var suggestions = lowStock
+            .Select(s => s with { HasActivePurchaseOrder = activeMedIds.Contains(s.MedicineId) })
+            .ToList();
+
+        ViewBag.Summary = new DashboardSummaryDto(
+            meds.Count,
+            stock.TotalBatches,
+            stock.AvailableStock,
+            suggestions.Count,
+            stock.NearExpiry30Count,
+            stock.ExpiredCount,
+            order.PendingPurchaseOrders,
+            order.TotalSalesAmount);
+
         return View(suggestions);
     }
 }

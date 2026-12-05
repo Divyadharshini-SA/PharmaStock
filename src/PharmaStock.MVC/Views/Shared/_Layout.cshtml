@@ -33,23 +33,23 @@
             </a>
             @if (User.Identity?.IsAuthenticated == true)
             {
-                <a class="nav-link @(controller == "Medicines" ? "active" : "")" asp-controller="Medicines" asp-action="Index">
-                    <i class="bi bi-prescription2"></i> Medicines
-                </a>
-                <a class="nav-link @(controller == "Categories" ? "active" : "")" asp-controller="Categories" asp-action="Index">
-                    <i class="bi bi-tags"></i> Categories
-                </a>
-                <a class="nav-link @(controller == "Suppliers" ? "active" : "")" asp-controller="Suppliers" asp-action="Index">
-                    <i class="bi bi-truck"></i> Suppliers
-                </a>
-                <a class="nav-link @(controller == "Batches" ? "active" : "")" asp-controller="Batches" asp-action="Index">
-                    <i class="bi bi-boxes"></i> Batch Management
-                </a>
-                <a class="nav-link @(controller == "Stock" ? "active" : "")" asp-controller="Stock" asp-action="Index">
-                    <i class="bi bi-arrow-left-right"></i> Stock Management
-                </a>
                 @if (isStaff)
                 {
+                    <a class="nav-link @(controller == "Medicines" ? "active" : "")" asp-controller="Medicines" asp-action="Index">
+                        <i class="bi bi-prescription2"></i> Medicines
+                    </a>
+                    <a class="nav-link @(controller == "Categories" ? "active" : "")" asp-controller="Categories" asp-action="Index">
+                        <i class="bi bi-tags"></i> Categories
+                    </a>
+                    <a class="nav-link @(controller == "Suppliers" ? "active" : "")" asp-controller="Suppliers" asp-action="Index">
+                        <i class="bi bi-truck"></i> Suppliers
+                    </a>
+                    <a class="nav-link @(controller == "Batches" ? "active" : "")" asp-controller="Batches" asp-action="Index">
+                        <i class="bi bi-boxes"></i> Batch Management
+                    </a>
+                    <a class="nav-link @(controller == "Stock" ? "active" : "")" asp-controller="Stock" asp-action="Index">
+                        <i class="bi bi-arrow-left-right"></i> Stock Management
+                    </a>
                     <a class="nav-link @(controller == "Sales" ? "active" : "")" asp-controller="Sales" asp-action="Index">
                         <i class="bi bi-cart-check"></i> Sales (FEFO)
                     </a>
@@ -57,14 +57,14 @@
                 <a class="nav-link @(controller == "PurchaseOrders" ? "active" : "")" asp-controller="PurchaseOrders" asp-action="Index">
                     <i class="bi bi-clipboard-check"></i> Purchase Orders
                 </a>
-                <a class="nav-link @(controller == "Reports" && action == "Expiry" ? "active" : "")" asp-controller="Reports" asp-action="Expiry">
-                    <i class="bi bi-calendar-x"></i> Expiry Reports
-                </a>
-                <a class="nav-link @(controller == "Reports" && action == "Stock" ? "active" : "")" asp-controller="Reports" asp-action="Stock">
-                    <i class="bi bi-bar-chart-line"></i> Stock Reports
-                </a>
                 @if (isStaff)
                 {
+                    <a class="nav-link @(controller == "Reports" && action == "Expiry" ? "active" : "")" asp-controller="Reports" asp-action="Expiry">
+                        <i class="bi bi-calendar-x"></i> Expiry Reports
+                    </a>
+                    <a class="nav-link @(controller == "Reports" && action == "Stock" ? "active" : "")" asp-controller="Reports" asp-action="Stock">
+                        <i class="bi bi-bar-chart-line"></i> Stock Reports
+                    </a>
                     <a class="nav-link @(controller == "AiAssistant" ? "active" : "")" asp-controller="AiAssistant" asp-action="Index">
                         <i class="bi bi-stars"></i> AI Assistant
                     </a>

@@ -1,27 +1,29 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PharmaStock.MVC.Models.Entities;
-using PharmaStock.MVC.Repositories;
+using PharmaStock.MVC.Services.Gateway;
 using PharmaStock.Shared.Constants;
+using PharmaStock.Shared.DTOs;
+using PharmaStock.Shared.Exceptions;
 
 namespace PharmaStock.MVC.Controllers;
 
-[Authorize]
+[Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
 [Route("suppliers")]
 public sealed class SuppliersController : Controller
 {
-    private readonly IRepository<Supplier> _supplierRepo;
+    private readonly IPharmaGatewayClient _gateway;
 
-    public SuppliersController(IRepository<Supplier> supplierRepo)
+    public SuppliersController(IPharmaGatewayClient gateway)
     {
-        _supplierRepo = supplierRepo;
+        _gateway = gateway;
     }
 
     [HttpGet("")]
     public async Task<IActionResult> Index(CancellationToken ct)
     {
-        var list = await _supplierRepo.GetAllAsync(ct);
-        return View(list.OrderBy(s => s.Name).ToList());
+        var list = await _gateway.GetSuppliersAsync(ct);
+        return View(list);
     }
 
     [HttpGet("create")]
@@ -38,15 +40,17 @@ public sealed class SuppliersController : Controller
             return View(model);
         }
 
-        if (await _supplierRepo.ExistsAsync(s => s.Email == model.Email.Trim(), ct))
+        try
         {
-            ModelState.AddModelError(nameof(model.Email), "A supplier with this email already exists.");
+            var created = await _gateway.CreateSupplierAsync(new CreateSupplierRequest(
+                model.Name, model.ContactPerson, model.Email, model.Phone, model.Address, model.LeadTimeDays), ct);
+            TempData["ToastSuccess"] = $"Supplier '{created.Name}' added via API Gateway.";
+            return RedirectToAction(nameof(Index));
+        }
+        catch (PharmaStockException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
             return View(model);
         }
-
-        await _supplierRepo.AddAsync(model, ct);
-        await _supplierRepo.SaveChangesAsync(ct);
-        TempData["ToastSuccess"] = $"Supplier '{model.Name}' added.";
-        return RedirectToAction(nameof(Index));
     }
 }

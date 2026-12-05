@@ -1,45 +1,35 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
-using PharmaStock.MVC.Models.Entities;
 using PharmaStock.MVC.Models.ViewModels;
-using PharmaStock.MVC.Repositories;
-using PharmaStock.MVC.Services;
+using PharmaStock.MVC.Services.Gateway;
 using PharmaStock.Shared.Constants;
 using PharmaStock.Shared.DTOs;
 using PharmaStock.Shared.Exceptions;
 
 namespace PharmaStock.MVC.Controllers;
 
-[Authorize]
+[Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
 [Route("batches")]
 public sealed class BatchesController : Controller
 {
-    private readonly IBatchService _batchService;
-    private readonly IMedicineRepository _medicineRepo;
-    private readonly IRepository<Supplier> _supplierRepo;
+    private readonly IPharmaGatewayClient _gateway;
 
-    public BatchesController(
-        IBatchService batchService,
-        IMedicineRepository medicineRepo,
-        IRepository<Supplier> supplierRepo)
+    public BatchesController(IPharmaGatewayClient gateway)
     {
-        _batchService = batchService;
-        _medicineRepo = medicineRepo;
-        _supplierRepo = supplierRepo;
+        _gateway = gateway;
     }
 
     [HttpGet("")]
     public async Task<IActionResult> Index(int? medicineId, CancellationToken ct)
     {
-        var batches = await _batchService.GetBatchesAsync(medicineId, ct);
+        var batches = await _gateway.GetBatchesAsync(medicineId, ct);
         ViewBag.Medicines = await GetMedicineSelectListAsync(ct);
         ViewBag.SelectedMedicineId = medicineId;
         return View(batches);
     }
 
     [HttpGet("create")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     public async Task<IActionResult> Create(CancellationToken ct)
     {
         return View(new BatchFormViewModel
@@ -50,7 +40,6 @@ public sealed class BatchesController : Controller
     }
 
     [HttpPost("create")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(BatchFormViewModel model, CancellationToken ct)
     {
@@ -73,8 +62,8 @@ public sealed class BatchesController : Controller
                 model.SellingPrice,
                 model.Quantity);
 
-            await _batchService.AddBatchAsync(req, User.Identity?.Name ?? "Staff", ct);
-            TempData["ToastSuccess"] = $"Batch '{model.BatchNumber}' added successfully.";
+            await _gateway.AddBatchAsync(req, ct);
+            TempData["ToastSuccess"] = $"Batch '{model.BatchNumber}' added via API Gateway.";
             return RedirectToAction(nameof(Index));
         }
         catch (PharmaStockException ex)
@@ -95,7 +84,7 @@ public sealed class BatchesController : Controller
             return Json(true);
         }
 
-        bool available = await _batchService.IsBatchNumberUniqueAsync(medicineId, batchNumber, ct);
+        bool available = await _gateway.CheckBatchNumberUniqueAsync(medicineId, batchNumber, ct);
         return Json(available);
     }
 
@@ -107,7 +96,7 @@ public sealed class BatchesController : Controller
             return Json(new { success = false, available = 0, canFulfill = false });
         }
 
-        int available = await _batchService.GetAvailableStockForMedicineAsync(medicineId, ct);
+        int available = await _gateway.GetAvailableStockForMedicineAsync(medicineId, ct);
         return Json(new
         {
             success = true,
@@ -118,13 +107,11 @@ public sealed class BatchesController : Controller
     }
 
     private async Task<IEnumerable<SelectListItem>> GetMedicineSelectListAsync(CancellationToken ct)
-        => (await _medicineRepo.GetAllAsync(ct))
-            .OrderBy(m => m.Name)
+        => (await _gateway.GetMedicinesAsync(null, null, ct))
             .Select(m => new SelectListItem($"{m.Name} ({m.Sku})", m.Id.ToString()));
 
     private async Task<IEnumerable<SelectListItem>> GetSupplierSelectListAsync(CancellationToken ct)
-        => (await _supplierRepo.GetAllAsync(ct))
+        => (await _gateway.GetSuppliersAsync(ct))
             .Where(s => s.IsActive)
-            .OrderBy(s => s.Name)
             .Select(s => new SelectListItem(s.Name, s.Id.ToString()));
 }

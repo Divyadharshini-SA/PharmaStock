@@ -83,6 +83,12 @@
                                 {
                                     <a asp-action="Edit" asp-route-id="@m.Id" class="btn btn-sm btn-outline-primary">Edit</a>
                                 }
+                                @if (User.IsInRole(Roles.Admin))
+                                {
+                                    <form asp-action="Delete" asp-route-id="@m.Id" method="post" class="d-inline js-delete-med-form">
+                                        <button type="button" class="btn btn-sm btn-outline-danger js-delete-med-btn" data-name="@m.Name">Delete</button>
+                                    </form>
+                                }
                             </td>
                         </tr>
                     }
@@ -135,6 +141,16 @@
                 timer = setTimeout(runSearch, 250);
             });
             $('#medCategorySelect').on('change', runSearch);
+
+            $(document).on('click', '.js-delete-med-btn', function () {
+                const $btn = $(this);
+                const $form = $btn.closest('form');
+                PharmaStock.confirmAction(
+                    'Delete Medicine',
+                    `Are you sure you want to delete ${$btn.data('name')}?`,
+                    function () { $form.submit(); }
+                );
+            });
         });
     </script>
 }

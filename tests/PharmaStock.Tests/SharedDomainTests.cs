@@ -1,7 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using Microsoft.Extensions.Configuration;
 using PharmaStock.Shared.BusinessLogic;
+using PharmaStock.Shared.Constants;
 using PharmaStock.Shared.Enums;
 using PharmaStock.Shared.Exceptions;
+using PharmaStock.Shared.Security;
 using PharmaStock.Shared.Utilities;
 using PharmaStock.Shared.Validation;
 
@@ -86,6 +91,38 @@ public class SharedDomainTests
         Assert.Single(parsed);
         Assert.Equal("Paracetamol, 500mg", parsed[0]["Name"]);
         Assert.Equal("42", parsed[0]["Qty"]);
+    }
+
+    [Fact]
+    public void JwtSettingsHelper_Throws_WhenSigningKeyMissingOrWeak()
+    {
+        var emptyConfig = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        Assert.Throws<InvalidOperationException>(() => JwtSettingsHelper.ResolveValidSigningKey(emptyConfig));
+
+        var weakConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Jwt:SigningKey"] = "short-key" })
+            .Build();
+        Assert.Throws<InvalidOperationException>(() => JwtSettingsHelper.ResolveValidSigningKey(weakConfig));
+    }
+
+    [Fact]
+    public void JwtSettingsHelper_IncludesRolesAndSupplierClaim_WhenValid()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:SigningKey"] = "SuperSecurePharmaStockTestSigningKey_32CharsMin!",
+                ["Jwt:Issuer"] = "PharmaStock",
+                ["Jwt:Audience"] = "PharmaStockClients"
+            })
+            .Build();
+
+        var tokenStr = JwtSettingsHelper.CreateJwtToken(config, "sup@test.com", [Roles.Supplier], supplierId: 7);
+        var handler = new JwtSecurityTokenHandler();
+        var principal = handler.ValidateToken(tokenStr, JwtSettingsHelper.BuildTokenValidationParameters(config), out _);
+
+        Assert.True(principal.IsInRole(Roles.Supplier));
+        Assert.Equal("7", principal.FindFirst(Roles.SupplierIdClaim)?.Value);
     }
 
     private sealed class DummyBatchValidationModel

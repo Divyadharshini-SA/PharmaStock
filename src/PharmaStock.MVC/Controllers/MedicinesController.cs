@@ -2,25 +2,23 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
-using PharmaStock.MVC.Models.Entities;
 using PharmaStock.MVC.Models.ViewModels;
-using PharmaStock.MVC.Repositories;
-using PharmaStock.MVC.Services;
+using PharmaStock.MVC.Services.Gateway;
 using PharmaStock.Shared.Constants;
+using PharmaStock.Shared.DTOs;
+using PharmaStock.Shared.Utilities;
 
 namespace PharmaStock.MVC.Controllers;
 
-[Authorize]
+[Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
 [Route("medicines")]
 public sealed class MedicinesController : Controller
 {
-    private readonly IMedicineService _medicineService;
-    private readonly IRepository<Category> _categoryRepo;
+    private readonly IPharmaGatewayClient _gateway;
 
-    public MedicinesController(IMedicineService medicineService, IRepository<Category> categoryRepo)
+    public MedicinesController(IPharmaGatewayClient gateway)
     {
-        _medicineService = medicineService;
-        _categoryRepo = categoryRepo;
+        _gateway = gateway;
     }
 
     [HttpGet("")]
@@ -35,7 +33,7 @@ public sealed class MedicinesController : Controller
         ViewBag.CategoryId = categoryId;
         ViewBag.Categories = await GetCategorySelectListAsync(ct);
 
-        var list = await _medicineService.SearchAsync(q, categoryId, ct);
+        var list = await GetMedicinesWithLiveStockAsync(q, categoryId, ct);
         return View(list);
     }
 
@@ -47,23 +45,24 @@ public sealed class MedicinesController : Controller
             HttpContext.Session.SetString("LastSearchQuery", q);
         }
 
-        var list = await _medicineService.SearchAsync(q, categoryId, ct);
+        var list = await GetMedicinesWithLiveStockAsync(q, categoryId, ct);
         return Json(new { success = true, count = list.Count, items = list });
     }
 
     [HttpGet("details/{id:int:min(1)}")]
     public async Task<IActionResult> Details(int id, CancellationToken ct)
     {
-        var med = await _medicineService.GetDetailsAsync(id, ct);
+        var med = await _gateway.GetMedicineByIdAsync(id, ct);
         if (med is null)
         {
             return NotFound();
         }
-        return View(med);
+
+        var batches = await _gateway.GetBatchesAsync(id, ct);
+        return View(new MedicineDetailsViewModel(med, batches));
     }
 
     [HttpGet("create")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     public async Task<IActionResult> Create(CancellationToken ct)
     {
         return View(new MedicineFormViewModel
@@ -73,7 +72,6 @@ public sealed class MedicinesController : Controller
     }
 
     [HttpPost("create")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(MedicineFormViewModel model, CancellationToken ct)
     {
@@ -83,29 +81,25 @@ public sealed class MedicinesController : Controller
             return View(model);
         }
 
-        var entity = new Medicine
-        {
-            Name = model.Name,
-            GenericName = model.GenericName,
-            Sku = model.Sku.Trim(),
-            CategoryId = model.CategoryId,
-            ReorderLevel = model.ReorderLevel,
-            TargetStockLevel = model.TargetStockLevel,
-            UnitPrice = model.UnitPrice,
-            Description = model.Description,
-            IsActive = model.IsActive
-        };
+        var req = new CreateMedicineRequest(
+            model.Name.Trim(),
+            model.GenericName.Trim(),
+            model.Sku.Trim(),
+            model.CategoryId,
+            model.ReorderLevel,
+            model.TargetStockLevel,
+            model.UnitPrice,
+            model.Description?.Trim());
 
-        await _medicineService.CreateAsync(entity, ct);
-        TempData["ToastSuccess"] = $"Medicine '{entity.Name}' created.";
+        var created = await _gateway.CreateMedicineAsync(req, ct);
+        TempData["ToastSuccess"] = $"Medicine '{created.Name}' created via API Gateway.";
         return RedirectToAction(nameof(Index));
     }
 
     [HttpGet("edit/{id:int:min(1)}")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
-        var med = await _medicineService.GetDetailsAsync(id, ct);
+        var med = await _gateway.GetMedicineByIdAsync(id, ct);
         if (med is null)
         {
             return NotFound();
@@ -128,7 +122,6 @@ public sealed class MedicinesController : Controller
     }
 
     [HttpPost("edit/{id:int:min(1)}")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(int id, MedicineFormViewModel model, CancellationToken ct)
     {
@@ -143,24 +136,28 @@ public sealed class MedicinesController : Controller
             return View(model);
         }
 
-        var med = await _medicineService.GetDetailsAsync(id, ct);
-        if (med is null)
-        {
-            return NotFound();
-        }
+        var updated = await _gateway.UpdateMedicineAsync(id, new UpdateMedicineRequest(
+            model.Name.Trim(),
+            model.GenericName.Trim(),
+            model.Sku.Trim(),
+            model.CategoryId,
+            model.ReorderLevel,
+            model.TargetStockLevel,
+            model.UnitPrice,
+            model.Description?.Trim(),
+            model.IsActive), ct);
 
-        med.Name = model.Name;
-        med.GenericName = model.GenericName;
-        med.Sku = model.Sku.Trim();
-        med.CategoryId = model.CategoryId;
-        med.ReorderLevel = model.ReorderLevel;
-        med.TargetStockLevel = model.TargetStockLevel;
-        med.UnitPrice = model.UnitPrice;
-        med.Description = model.Description;
-        med.IsActive = model.IsActive;
+        TempData["ToastSuccess"] = $"Medicine '{updated.Name}' updated via API Gateway.";
+        return RedirectToAction(nameof(Index));
+    }
 
-        await _medicineService.UpdateAsync(med, ct);
-        TempData["ToastSuccess"] = $"Medicine '{med.Name}' updated.";
+    [HttpPost("delete/{id:int:min(1)}")]
+    [Authorize(Roles = Roles.Admin)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
+    {
+        await _gateway.DeleteMedicineAsync(id, ct);
+        TempData["ToastSuccess"] = $"Medicine #{id} deleted.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -172,19 +169,19 @@ public sealed class MedicinesController : Controller
         {
             return Json(true);
         }
-        bool unique = await _medicineService.IsSkuUniqueAsync(sku, id, ct);
+        bool unique = await _gateway.CheckSkuUniqueAsync(sku, id, ct);
         return Json(unique);
     }
 
     [HttpGet("export-csv")]
     public async Task<IActionResult> ExportCsv(CancellationToken ct)
     {
-        string csv = await _medicineService.ExportCsvAsync(ct);
+        var data = await GetMedicinesWithLiveStockAsync(null, null, ct);
+        string csv = CsvSerializer.Export(data);
         return File(Encoding.UTF8.GetBytes(csv), "text/csv", $"pharmastock-medicines-{DateTime.UtcNow:yyyyMMdd}.csv");
     }
 
     [HttpPost("import-csv")]
-    [Authorize(Roles = $"{Roles.Admin},{Roles.Pharmacist}")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ImportCsv(IFormFile csvFile, int defaultCategoryId, CancellationToken ct)
     {
@@ -196,15 +193,51 @@ public sealed class MedicinesController : Controller
 
         using var reader = new StreamReader(csvFile.OpenReadStream());
         string content = await reader.ReadToEndAsync(ct);
-        int imported = await _medicineService.ImportCsvAsync(content, defaultCategoryId, ct);
-        TempData["ToastSuccess"] = $"Imported {imported} new medicine(s) from CSV.";
+        var rows = CsvSerializer.ParseWithHeaders(content);
+
+        int imported = 0;
+        foreach (var row in rows)
+        {
+            if (!row.TryGetValue("Sku", out var sku) || string.IsNullOrWhiteSpace(sku)) continue;
+            if (!await _gateway.CheckSkuUniqueAsync(sku, null, ct)) continue;
+
+            await _gateway.CreateMedicineAsync(new CreateMedicineRequest(
+                row.GetValueOrDefault("Name", sku),
+                row.GetValueOrDefault("GenericName", row.GetValueOrDefault("Name", sku)),
+                sku.Trim(),
+                defaultCategoryId > 0 ? defaultCategoryId : 1,
+                int.TryParse(row.GetValueOrDefault("ReorderLevel"), out var rl) ? rl : 20,
+                int.TryParse(row.GetValueOrDefault("TargetStockLevel"), out var ts) ? ts : 100,
+                decimal.TryParse(row.GetValueOrDefault("UnitPrice"), out var up) && up > 0 ? up : 1.00m,
+                row.GetValueOrDefault("Description")), ct);
+            imported++;
+        }
+
+        TempData["ToastSuccess"] = $"Imported {imported} new medicine(s) from CSV via API Gateway.";
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<IReadOnlyList<MedicineDto>> GetMedicinesWithLiveStockAsync(
+        string? query, int? categoryId, CancellationToken ct)
+    {
+        var medsTask = _gateway.GetMedicinesAsync(query, categoryId, ct);
+        var batchesTask = _gateway.GetBatchesAsync(null, ct);
+        await Task.WhenAll(medsTask, batchesTask);
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var stockLookup = (await batchesTask)
+            .Where(b => b.ExpiryDate > today && b.AvailableQuantity > 0)
+            .GroupBy(b => b.MedicineId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.AvailableQuantity));
+
+        return (await medsTask)
+            .Select(m => m with { TotalAvailableStock = stockLookup.GetValueOrDefault(m.Id, 0) })
+            .ToList();
     }
 
     private async Task<IEnumerable<SelectListItem>> GetCategorySelectListAsync(CancellationToken ct)
     {
-        var cats = await _categoryRepo.GetAllAsync(ct);
-        return cats.OrderBy(c => c.Name)
-                   .Select(c => new SelectListItem(c.Name, c.Id.ToString()));
+        var cats = await _gateway.GetCategoriesAsync(ct);
+        return cats.Select(c => new SelectListItem(c.Name, c.Id.ToString()));
     }
 }

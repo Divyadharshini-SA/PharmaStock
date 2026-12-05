@@ -1,20 +1,28 @@
 @model DashboardViewModel
 @{
     ViewData["Title"] = "Pharmacy Dashboard";
+    bool isStaff = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Pharmacist);
 }
 
 @if (!Model.DatabaseConnected)
 {
     <div class="alert alert-warning border-warning shadow-sm">
-        <h5 class="alert-heading"><i class="bi bi-database-exclamation me-2"></i>MySQL Database Not Connected</h5>
+        <h5 class="alert-heading"><i class="bi bi-database-exclamation me-2"></i>Backend / Database Not Connected</h5>
         <p class="mb-2">@Model.DatabaseStatusMessage</p>
         <hr />
         <p class="mb-0 small">
-            <strong>Next steps:</strong> Configure your MySQL credentials in User Secrets:
-            <code>dotnet user-secrets --project src/PharmaStock.MVC set "MySql:User" "root"</code> &amp;
-            <code>dotnet user-secrets --project src/PharmaStock.MVC set "MySql:Password" "&lt;your-password&gt;"</code>,
-            then run <code>dotnet dotnet-ef database update --project src/PharmaStock.MVC</code>.
+            <strong>Next steps:</strong> Ensure MySQL 8.0 (`pharmastock`), `ProductService`, `StockService`, `OrderService`, and `ApiGateway` are running with matching User Secrets (`MySql:User`, `MySql:Password`, `Jwt:SigningKey`).
         </p>
+    </div>
+}
+else if (!isStaff)
+{
+    <div class="card shadow-sm border-0" style="max-width: 540px;">
+        <div class="card-header bg-white fw-semibold"><i class="bi bi-truck me-2"></i>Supplier Portal</div>
+        <div class="card-body">
+            <p class="mb-2">Pending Purchase Orders assigned to your supplier account: <strong>@Model.Summary.PendingPurchaseOrders</strong></p>
+            <a asp-controller="PurchaseOrders" asp-action="Index" class="btn btn-primary">View My Purchase Orders</a>
+        </div>
     </div>
 }
 else

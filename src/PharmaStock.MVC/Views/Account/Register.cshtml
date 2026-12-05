@@ -24,9 +24,9 @@
                         <label asp-for="Role" class="form-label"></label>
                         <select asp-for="Role" class="form-select">
                             <option value="Pharmacist">Pharmacist</option>
-                            <option value="Admin">Admin</option>
                             <option value="Supplier">Supplier</option>
                         </select>
+                        <div class="form-text">Admin accounts can only be created by an existing Admin in User Management.</div>
                     </div>
                     <div class="mb-3">
                         <label asp-for="Password" class="form-label"></label>

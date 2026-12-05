@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PharmaStock.Shared.Constants;
 
 namespace PharmaStock.OrderService.Controllers;
 
 [ApiController]
 [Route("[controller]")]
+[Authorize(Roles = Roles.Admin)]
 public class WeatherForecastController : ControllerBase
 {
     private static readonly string[] Summaries =

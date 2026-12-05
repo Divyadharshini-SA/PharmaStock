@@ -6,10 +6,15 @@ using PharmaStock.MVC.Middleware;
 using PharmaStock.MVC.Models.Entities;
 using PharmaStock.MVC.Repositories;
 using PharmaStock.MVC.Services;
+using PharmaStock.MVC.Services.Gateway;
 using PharmaStock.Shared.Constants;
+using PharmaStock.Shared.Security;
 using PharmaStock.Shared.Utilities;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Fail fast on startup if JWT signing key is missing or weak
+JwtSettingsHelper.ResolveValidSigningKey(builder.Configuration);
 
 var connectionString = ConnectionStringHelper.ResolveMySqlConnectionString(
     builder.Configuration,
@@ -29,6 +34,7 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
         options.User.RequireUniqueEmail = true;
     })
     .AddEntityFrameworkStores<PharmaStockDbContext>()
+    .AddClaimsPrincipalFactory<PharmaUserClaimsPrincipalFactory>()
     .AddDefaultTokenProviders();
 
 builder.Services.ConfigureApplicationCookie(options =>
@@ -70,6 +76,15 @@ builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<IReorderService, ReorderService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<GatewayBearerTokenHandler>();
+builder.Services.AddHttpClient<IPharmaGatewayClient, PharmaGatewayClient>(client =>
+{
+    var baseUrl = builder.Configuration["ApiGateway:BaseUrl"] ?? "http://localhost:5100";
+    client.BaseAddress = new Uri(baseUrl.TrimEnd('/'));
+    client.Timeout = TimeSpan.FromSeconds(15);
+}).AddHttpMessageHandler<GatewayBearerTokenHandler>();
+
 builder.Services.AddScoped<AuditActionFilter>();
 builder.Services.AddControllersWithViews(options =>
 {
@@ -91,6 +106,9 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
     context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["X-XSS-Protection"] = "0";
+    context.Response.Headers["Content-Security-Policy"] =
+        "default-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline'; img-src 'self' data:;";
 
     await next();
 });
